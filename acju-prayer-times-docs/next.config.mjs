@@ -10,11 +10,29 @@ const withMDX = createMDX({
 /** @type {import('next').NextConfig} */
 const config = {
   reactStrictMode: true,
-  basePath: '/guide',
   outputFileTracingRoot: __dirname,
   turbopack: {
     root: __dirname,
-  }
+  },
+  async redirects() {
+    return [
+      {
+        source: '/guide/docs',
+        destination: '/docs',
+        permanent: true,
+      },
+      {
+        source: '/guide/docs/:path*',
+        destination: '/docs/:path*',
+        permanent: true,
+      },
+      {
+        source: '/guide/status',
+        destination: '/status',
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default withMDX(config);

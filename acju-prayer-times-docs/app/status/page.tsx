@@ -1,14 +1,18 @@
-import Link from 'next/link';
+import { getApiV1BaseUrl } from '@/lib/prayer-times';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Status | SalahSL API',
+  title: 'Status | SalahSL',
   description: 'System status for the SalahSL API.',
 };
 
 async function getStatus() {
   try {
-    const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://salahsl.vercel.app/api/v1';
-    const res = await fetch(`${baseUrl}/health`, { 
+    const baseUrl = getApiV1BaseUrl();
+    const res = await fetch(`${baseUrl}/health`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(3500),
     });
     return res.ok;
   } catch {

@@ -21,8 +21,9 @@ nextApp.prepare().then(() => {
   app.listen(port, () => {
     console.log(`🚀 SalahSL API and Docs are running on http://localhost:${port}`);
     console.log(`\nAvailable endpoints:`);
-    console.log(`- GET / (API Metadata)`);
-    console.log(`- GET /guide (Landing Page)`);
+    console.log(`- GET / (Prayer Times Web App)`);
+    console.log(`- GET /guide (Developer Portal)`);
+    console.log(`- GET /docs (API Documentation)`);
     console.log(`- GET /api/v1/locations`);
     console.log(`- GET /api/v1/locations/:location`);
     console.log(`- GET /api/v1/prayer-times/today?location=:location`);

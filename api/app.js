@@ -48,11 +48,6 @@ const cacheMiddleware = (req, res, next) => {
 // Root health check for uptime monitors
 app.get('/health', (req, res) => res.json({ status: "ok" }));
 
-// Redirect root to API metadata
-app.get('/', (req, res) => {
-  res.redirect('/api/v1');
-});
-
 
 app.use('/api/v1/health', generousLimiter);
 app.use('/api/v1/locations$', generousLimiter);

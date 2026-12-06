@@ -26,7 +26,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
     '@type': 'TechArticle',
     headline: page.data.title,
     description: page.data.description,
-    url: `https://salahsl.vercel.app/guide${page.url}`,
+    url: `https://salahsl.vercel.app${page.url}`,
     author: {
       '@type': 'Person',
       name: 'KR Hasni Zihar',

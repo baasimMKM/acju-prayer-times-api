@@ -17,36 +17,33 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: {
-    template: '%s | SalahSL API',
-    default: 'SalahSL API | Sri Lanka Islamic Prayer Times API',
+    template: '%s | SalahSL',
+    default: 'SalahSL | Sri Lanka Prayer Times',
   },
-  description: 'Free and developer-friendly REST API providing Islamic prayer times for Sri Lanka, powered by ACJU prayer time data. Get Fajr, Dhuhr, Asr, Maghrib and Isha times by location and date.',
+  description: 'Accurate Islamic prayer times for Sri Lanka sourced from ACJU, featuring automatic location detection, daily timings, monthly timetables, and a free REST API.',
   keywords: [
+    'Sri Lanka prayer times',
+    'ACJU prayer times',
+    'SalahSL',
+    'Colombo prayer times',
     'Sri Lanka prayer times API',
-    'Islamic prayer times API',
-    'prayer times API Sri Lanka',
-    'SalahSL API',
-    'Muslim prayer times API',
-    'Salah times API',
-    'Fajr Dhuhr Asr Maghrib Isha API',
-    'Sri Lanka Islamic calendar API',
-    'prayer time REST API',
-    'prayer times JSON API'
+    'Fajr Dhuhr Asr Maghrib Isha Sri Lanka',
+    'Islamic calendar Sri Lanka',
   ],
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://salahsl.vercel.app'),
   alternates: {
-    canonical: '/guide',
+    canonical: '/',
   },
   openGraph: {
-    title: 'SalahSL API',
-    description: 'Access Islamic prayer times across Sri Lanka through a simple REST API.',
+    title: 'SalahSL | Sri Lanka Prayer Times',
+    description: 'Accurate ACJU Islamic prayer times across Sri Lanka with GPS location detection, daily schedule, and monthly timetables.',
     type: 'website',
-    url: '/guide',
+    url: '/',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'SalahSL API',
-    description: 'Access Islamic prayer times across Sri Lanka through a simple REST API.',
+    title: 'SalahSL | Sri Lanka Prayer Times',
+    description: 'Accurate ACJU Islamic prayer times across Sri Lanka with daily and monthly schedules.',
   },
 };
 

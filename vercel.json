@@ -12,11 +12,15 @@
   ],
   "rewrites": [
     {
-      "source": "/",
+      "source": "/api/v1",
       "destination": "/api/app.js"
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/v1/(.*)",
+      "destination": "/api/app.js"
+    },
+    {
+      "source": "/health",
       "destination": "/api/app.js"
     }
   ]

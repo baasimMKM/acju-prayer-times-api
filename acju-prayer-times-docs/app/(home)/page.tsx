@@ -1,116 +1,159 @@
+import { headers } from 'next/headers';
 import Link from 'next/link';
+import { PrayerTimesApp } from '@/components/PrayerTimesApp';
+import {
+  DEFAULT_LOCATION_SLUG,
+  getApiV1BaseUrl,
+  getColomboNow,
+  type DailyPrayerResponse,
+  type LocationItem,
+  type MonthlyPrayerResponse,
+  type ViewMode,
+} from '@/lib/prayer-times';
 
-export default function HomePage() {
+export const dynamic = 'force-dynamic';
+
+interface HomePageProps {
+  searchParams: Promise<{
+    location?: string;
+    view?: string;
+    month?: string;
+  }>;
+}
+
+async function resolveServerApiV1BaseUrl(): Promise<string> {
+  if (!process.env.VERCEL && !process.env.NEXT_PUBLIC_API_BASE_URL) {
+    try {
+      const hdrs = await headers();
+      const host = hdrs.get('host');
+      if (host) {
+        const proto = hdrs.get('x-forwarded-proto') || 'http';
+        return `${proto}://${host}/api/v1`;
+      }
+    } catch {}
+  }
+  return getApiV1BaseUrl();
+}
+
+async function safeFetchJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+function parseInitialYearMonth(
+  monthParam: string | undefined,
+  fallbackYear: number,
+  fallbackMonth: number,
+): { year: number; month: number } {
+  if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+    const [y, m] = monthParam.split('-').map(Number);
+    if (y >= 2020 && y <= 2100 && m >= 1 && m <= 12) {
+      return { year: y, month: m };
+    }
+  }
+  return { year: fallbackYear, month: fallbackMonth };
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const params = await searchParams;
+  const clock = getColomboNow();
+
+  const initialLocationSlug =
+    params.location && /^[a-z0-9-]+$/.test(params.location)
+      ? params.location
+      : DEFAULT_LOCATION_SLUG;
+  const initialView: ViewMode = params.view === 'monthly' ? 'monthly' : 'daily';
+  const { year: initialYear, month: initialMonth } = parseInitialYearMonth(
+    params.month,
+    clock.year,
+    clock.month,
+  );
+
+  const apiBase = await resolveServerApiV1BaseUrl();
+
+  const [locationsRes, healthRes, dailyRes, monthlyRes] = await Promise.all([
+    safeFetchJson<{ data?: LocationItem[] }>(`${apiBase}/locations`),
+    safeFetchJson<{ available_years?: number[] }>(`${apiBase}/health`),
+    safeFetchJson<DailyPrayerResponse>(
+      `${apiBase}/prayer-times/today?location=${encodeURIComponent(initialLocationSlug)}`,
+    ),
+    initialView === 'monthly'
+      ? safeFetchJson<MonthlyPrayerResponse>(
+          `${apiBase}/prayer-times/${encodeURIComponent(initialLocationSlug)}/${initialYear}/${String(initialMonth).padStart(2, '0')}`,
+        )
+      : Promise.resolve(null),
+  ]);
+
+  const initialLocations = locationsRes?.data || [];
+  const availableYears =
+    healthRes?.available_years && healthRes.available_years.length > 0
+      ? healthRes.available_years
+      : [clock.year];
+
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        url: 'https://salahsl.vercel.app/guide',
-        name: 'SalahSL API Documentation',
-        description: 'Developer-friendly REST API providing Islamic prayer times for Sri Lanka.',
-      },
-      {
-        '@type': 'SoftwareApplication',
-        name: 'SalahSL API',
-        applicationCategory: 'DeveloperApplication',
-        operatingSystem: 'Any',
-        description: 'Independent ACJU-sourced prayer-time API for Sri Lanka.',
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'USD',
-        },
-      }
-    ]
+    '@type': 'WebSite',
+    url: 'https://salahsl.vercel.app',
+    name: 'SalahSL | Sri Lanka Prayer Times',
+    description:
+      'Accurate Islamic prayer times for Sri Lanka sourced from ACJU, featuring GPS location detection, daily timings, and monthly tables.',
   };
 
   return (
-    <main className="flex flex-col min-h-screen bg-fd-background text-fd-foreground selection:bg-fd-muted">
+    <main className="flex-1 flex flex-col min-h-screen bg-fd-background text-fd-foreground selection:bg-fd-muted">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-
-      {/* Hero */}
-      <div className="flex-1 flex flex-col items-center justify-center px-6 py-24">
-        <div className="max-w-3xl w-full text-center space-y-8">
-          <div className="space-y-4">
-            <h1 className="text-sm font-mono tracking-widest text-fd-muted-foreground uppercase">SalahSL API</h1>
-            <h2 className="text-4xl md:text-5xl lg:text-6xl font-semibold tracking-tight leading-tight">
-              Prayer-time infrastructure<br />for Sri Lanka.
-            </h2>
-            <p className="text-lg text-fd-muted-foreground max-w-xl mx-auto pt-4">
-              Independent ACJU-sourced prayer-time API<br />
-              built by <a href="https://github.com/hasnizihar/" target="_blank" rel="noopener noreferrer" className="text-fd-foreground hover:underline hover:text-fd-primary">KR Hasni Zihar</a>.
-            </p>
-          </div>
-          
-          <div className="flex items-center justify-center space-x-4 pt-4">
-            <Link href="/docs" className="h-10 px-6 inline-flex items-center justify-center bg-fd-primary text-fd-primary-foreground font-medium text-sm rounded transition-opacity hover:opacity-90">
-              Read the Docs
-            </Link>
-            <Link href="/docs/api-reference" className="h-10 px-6 inline-flex items-center justify-center border border-fd-border bg-fd-card text-fd-foreground font-medium text-sm rounded transition-colors hover:bg-fd-secondary">
-              API Reference
-            </Link>
-          </div>
-
-          <div className="pt-16 max-w-2xl mx-auto">
-            <div className="text-left bg-fd-card border border-fd-border rounded-lg overflow-hidden">
-              <div className="flex items-center px-4 py-2 border-b border-fd-border bg-fd-secondary">
-                <span className="text-xs font-mono text-fd-muted-foreground">GET /api/v1/prayer-times/today?lat=7.2906&amp;lng=81.6337</span>
-              </div>
-              <div className="p-4 overflow-x-auto">
-                <pre className="text-sm font-mono text-fd-foreground !bg-transparent !border-0 p-0 m-0">
-                  <code>{`{
-  "data": {
-    "location": {
-      "slug": "batticaloa-ampara"
-    },
-    "date": "2026-08-25",
-    "prayer_times": {
-      "fajr": "04:37",
-      "sunrise": "05:56",
-      "dhuhr": "12:07",
-      "asr": "15:15",
-      "maghrib": "18:16",
-      "isha": "19:26"
-    }
-  }
-}`}</code>
-                </pre>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div className="flex-1">
+        <PrayerTimesApp
+          initialLocations={initialLocations}
+          initialDaily={dailyRes}
+          initialMonthly={monthlyRes}
+          initialClock={clock}
+          initialLocationSlug={initialLocationSlug}
+          initialView={initialView}
+          initialYear={initialYear}
+          initialMonth={initialMonth}
+          availableYears={availableYears}
+        />
       </div>
 
-      {/* Feature Cards */}
-      <div className="border-t border-fd-border bg-fd-card">
-        <div className="max-w-6xl mx-auto px-6 py-20 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          <div className="space-y-3">
-            <h3 className="text-fd-foreground font-medium">GPS → ACJU region</h3>
-            <p className="text-fd-muted-foreground text-sm leading-relaxed">Resolve Sri Lankan coordinates into the appropriate ACJU location.</p>
-          </div>
-          <div className="space-y-3">
-            <h3 className="text-fd-foreground font-medium">13 Locations</h3>
-            <p className="text-fd-muted-foreground text-sm leading-relaxed">Structured location slugs for consistent API queries.</p>
-          </div>
-          <div className="space-y-3">
-            <h3 className="text-fd-foreground font-medium">REST API</h3>
-            <p className="text-fd-muted-foreground text-sm leading-relaxed">Simple HTTP + JSON designed to be consumed by any application.</p>
-          </div>
-          <div className="space-y-3">
-            <h3 className="text-fd-foreground font-medium">OpenAPI</h3>
-            <p className="text-fd-muted-foreground text-sm leading-relaxed">Machine-readable API contract for developers and tooling.</p>
+      <footer className="border-t border-fd-border bg-fd-card/50 py-6 px-4 text-center text-xs text-fd-muted-foreground no-print">
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>
+            Prayer times sourced from{' '}
+            <a
+              href="https://www.acju.lk/prayer-times/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-fd-foreground hover:underline"
+            >
+              All Ceylon Jamiyyathul Ulama (ACJU)
+            </a>
+            .
+          </span>
+          <div className="flex items-center gap-4">
+            <Link href="/guide" className="hover:text-fd-foreground transition-colors">
+              Developer API
+            </Link>
+            <Link href="/docs" className="hover:text-fd-foreground transition-colors">
+              Docs
+            </Link>
+            <Link href="/status" className="hover:text-fd-foreground transition-colors">
+              Status
+            </Link>
           </div>
         </div>
-      </div>
-
-      {/* Footer */}
-      <footer className="py-8 text-center text-sm text-fd-muted-foreground bg-fd-card">
-        &copy; {new Date().getFullYear()} <a href="https://github.com/hasnizihar/" target="_blank" rel="noopener noreferrer" className="hover:text-fd-foreground transition-colors">KR Hasni Zihar</a>. All rights reserved.
       </footer>
     </main>
   );

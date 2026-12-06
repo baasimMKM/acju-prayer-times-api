@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { getApiOriginBaseUrl } from '@/lib/prayer-times';
 
 interface ApiPlaygroundProps {
   endpoint: string;
@@ -30,7 +31,7 @@ export function ApiPlayground({ endpoint, method = 'GET', defaultParams = {} }: 
       });
       
       const queryString = searchParams.toString() ? `?${searchParams.toString()}` : '';
-      const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://salahsl.vercel.app';
+      const baseUrl = getApiOriginBaseUrl();
       const url = `${baseUrl}${endpoint}${queryString}`;
       
       const response = await fetch(url, { method });
