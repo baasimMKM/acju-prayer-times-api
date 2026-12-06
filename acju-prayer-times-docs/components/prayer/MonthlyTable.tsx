@@ -1,11 +1,15 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, FileText, Printer } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Copy, FileText, Printer } from 'lucide-react';
 import {
+  copyTextToClipboard,
+  formatDailyPrayerTimesText,
   formatMonthDayParts,
   formatTimeDisplay,
   MONTH_NAMES,
   PRAYER_META,
+  type MonthlyDay,
   type MonthlyPrayerResponse,
   type TimeFormat,
 } from '@/lib/prayer-times';
@@ -59,8 +63,39 @@ export function MonthlyTable({
     onChangeYearMonth(nextYear, nextMonth);
   };
 
+  const [copiedDate, setCopiedDate] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const days = monthData?.data.days || [];
   const source = monthData?.meta?.source;
+
+  const handleCopyRow = async (row: MonthlyDay) => {
+    const locationName = monthData?.data.location.name || '';
+    const text = formatDailyPrayerTimesText({
+      locationName,
+      date: row.date,
+      prayerTimes: row.prayer_times,
+      timeFormat,
+    });
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+
+    setCopiedDate(row.date);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedDate(null);
+    }, 2000);
+  };
 
   return (
     <div className="space-y-4">
@@ -180,6 +215,9 @@ export function MonthlyTable({
                       {item.label}
                     </th>
                   ))}
+                  <th className="px-3 py-3 text-right font-medium text-fd-muted-foreground whitespace-nowrap no-print">
+                    Copy
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-fd-border">
@@ -239,6 +277,25 @@ export function MonthlyTable({
                           {formatTimeDisplay(row.prayer_times[item.key], timeFormat)}
                         </td>
                       ))}
+                      <td className="px-3 py-2 text-right whitespace-nowrap no-print">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyRow(row)}
+                          aria-label={`Copy prayer times for ${row.date}`}
+                          title={copiedDate === row.date ? 'Copied' : 'Copy day times'}
+                          className={`inline-flex items-center justify-center p-1.5 rounded-md border transition-colors ${
+                            copiedDate === row.date
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                              : 'border-transparent text-fd-muted-foreground hover:text-fd-foreground hover:bg-fd-secondary hover:border-fd-border'
+                          }`}
+                        >
+                          {copiedDate === row.date ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
