@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <mask id="crescent-cutout">
+      <rect width="512" height="512" fill="black" />
+      <circle cx="244" cy="262" r="158" fill="white" />
+      <circle cx="302" cy="204" r="130" fill="black" />
+    </mask>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#0A0A0A" stroke="#262626" stroke-width="8" />
+  <rect width="512" height="512" fill="#10B981" mask="url(#crescent-cutout)" />
+  <line x1="304" y1="204" x2="304" y2="128" stroke="#F5F5F5" stroke-width="28" stroke-linecap="round" />
+  <line x1="304" y1="204" x2="366" y2="240" stroke="#F5F5F5" stroke-width="28" stroke-linecap="round" />
+  <circle cx="304" cy="204" r="20" fill="#F5F5F5" />
+</svg>
