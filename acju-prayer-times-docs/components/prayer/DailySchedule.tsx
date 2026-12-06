@@ -8,6 +8,7 @@ import {
   formatLongDate,
   formatTimeDisplay,
   getNextPrayer,
+  getTomorrowDateStr,
   parseTimeToSeconds,
   PRAYER_META,
   type ColomboClock,
@@ -17,6 +18,8 @@ import {
 
 interface DailyScheduleProps {
   daily: DailyPrayerResponse | null;
+  tomorrowDaily: DailyPrayerResponse | null;
+  tomorrowLoading: boolean;
   loading: boolean;
   errorCode: string | null;
   errorMessage: string | null;
@@ -55,6 +58,8 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 export function DailySchedule({
   daily,
+  tomorrowDaily,
+  tomorrowLoading,
   loading,
   errorCode,
   errorMessage,
@@ -124,7 +129,11 @@ export function DailySchedule({
 
   const { location, prayer_times: prayerTimes, date } = daily.data;
   const source = daily.meta?.source;
-  const nextPrayer = date === clock.dateStr ? getNextPrayer(prayerTimes, clock) : null;
+  const expectedTomorrowDate = getTomorrowDateStr(date);
+  const validTomorrow = tomorrowDaily?.data.date === expectedTomorrowDate ? tomorrowDaily : null;
+  const nextPrayer = date === clock.dateStr ? getNextPrayer(prayerTimes, clock, validTomorrow?.data.prayer_times) : null;
+  const ishaSecs = parseTimeToSeconds(prayerTimes.isha);
+  const isAfterIsha = date === clock.dateStr && ishaSecs !== null && clock.totalSeconds >= ishaSecs;
 
   const handleCopy = async () => {
     const text = formatDailyPrayerTimesText({
@@ -148,14 +157,14 @@ export function DailySchedule({
   return (
     <div className="space-y-5">
       {/* Next Prayer Banner */}
-      {nextPrayer && (
+      {nextPrayer ? (
         <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>
                 {nextPrayer.isTomorrow
-                  ? 'Today’s prayers complete · Next up tomorrow'
+                  ? `Today’s prayers complete · Tomorrow (${formatLongDate(expectedTomorrowDate)})`
                   : nextPrayer.isObligatory
                     ? 'Upcoming prayer'
                     : 'Fajr window ends'}
@@ -172,15 +181,22 @@ export function DailySchedule({
           </div>
 
           <div className="sm:text-right space-y-0.5">
-            <div className="text-xs text-fd-muted-foreground">
-              {nextPrayer.isTomorrow ? 'Approximate time remaining' : 'Time remaining (Sri Lanka)'}
-            </div>
+            <div className="text-xs text-fd-muted-foreground">Time remaining (Sri Lanka)</div>
             <div className="text-2xl sm:text-3xl font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
               {formatCountdown(nextPrayer.secondsRemaining)}
             </div>
           </div>
         </div>
-      )}
+      ) : isAfterIsha ? (
+        <div className="rounded-xl border border-fd-border bg-fd-card px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span className="text-sm font-medium text-fd-foreground">Today’s prayers complete</span>
+          <span className="text-xs sm:text-sm text-fd-muted-foreground">
+            {tomorrowLoading
+              ? 'Loading tomorrow’s Fajr time...'
+              : 'Tomorrow’s Fajr schedule is not yet available.'}
+          </span>
+        </div>
+      ) : null}
 
       {/* Schedule Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -233,6 +233,13 @@ export function parseTimeToSeconds(hhmm: string): number | null {
   return h * 3600 + m * 60;
 }
 
+export function getTomorrowDateStr(dateStr: string): string {
+  const dt = new Date(`${dateStr}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  dt.setUTCDate(dt.getUTCDate() + 1);
+  return dt.toISOString().slice(0, 10);
+}
+
 export interface NextPrayerState {
   key: PrayerKey;
   label: string;
@@ -242,7 +249,11 @@ export interface NextPrayerState {
   isTomorrow: boolean;
 }
 
-export function getNextPrayer(prayerTimes: PrayerTimesMap, clock: ColomboClock): NextPrayerState | null {
+export function getNextPrayer(
+  prayerTimes: PrayerTimesMap,
+  clock: ColomboClock,
+  tomorrowPrayerTimes?: PrayerTimesMap | null,
+): NextPrayerState | null {
   for (const item of PRAYER_META) {
     const secs = parseTimeToSeconds(prayerTimes[item.key]);
     if (secs !== null && secs > clock.totalSeconds) {
@@ -257,14 +268,15 @@ export function getNextPrayer(prayerTimes: PrayerTimesMap, clock: ColomboClock):
     }
   }
 
-  const fajrSecs = parseTimeToSeconds(prayerTimes.fajr);
+  if (!tomorrowPrayerTimes?.fajr) return null;
+  const fajrSecs = parseTimeToSeconds(tomorrowPrayerTimes.fajr);
   if (fajrSecs === null) return null;
 
   return {
     key: 'fajr',
     label: 'Fajr',
     isObligatory: true,
-    time: prayerTimes.fajr,
+    time: tomorrowPrayerTimes.fajr,
     secondsRemaining: 86400 - clock.totalSeconds + fajrSecs,
     isTomorrow: true,
   };

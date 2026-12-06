@@ -5,6 +5,8 @@ import {
   DEFAULT_LOCATION_SLUG,
   getApiV1BaseUrl,
   getColomboNow,
+  getTomorrowDateStr,
+  parseTimeToSeconds,
   type DailyPrayerResponse,
   type LocationItem,
   type MonthlyPrayerResponse,
@@ -98,6 +100,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? healthRes.available_years
       : [clock.year];
 
+  let initialTomorrowDaily: DailyPrayerResponse | null = null;
+  if (dailyRes && dailyRes.data.date === clock.dateStr) {
+    const ishaSecs = parseTimeToSeconds(dailyRes.data.prayer_times.isha);
+    if (ishaSecs !== null && clock.totalSeconds >= ishaSecs) {
+      const tomorrowDate = getTomorrowDateStr(clock.dateStr);
+      initialTomorrowDaily = await safeFetchJson<DailyPrayerResponse>(
+        `${apiBase}/prayer-times/${encodeURIComponent(initialLocationSlug)}/${tomorrowDate}`,
+      );
+    }
+  }
+
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -118,6 +131,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <PrayerTimesApp
           initialLocations={initialLocations}
           initialDaily={dailyRes}
+          initialTomorrowDaily={initialTomorrowDaily}
           initialMonthly={monthlyRes}
           initialClock={clock}
           initialLocationSlug={initialLocationSlug}

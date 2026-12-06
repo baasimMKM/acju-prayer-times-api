@@ -11,6 +11,8 @@ import {
   formatLongDate,
   getApiV1BaseUrl,
   getColomboNow,
+  getTomorrowDateStr,
+  parseTimeToSeconds,
   STORAGE_LOCATION_KEY,
   STORAGE_TIME_FORMAT_KEY,
   type ApiErrorResponse,
@@ -26,6 +28,7 @@ import {
 interface PrayerTimesAppProps {
   initialLocations: LocationItem[];
   initialDaily: DailyPrayerResponse | null;
+  initialTomorrowDaily: DailyPrayerResponse | null;
   initialMonthly: MonthlyPrayerResponse | null;
   initialClock: ColomboClock;
   initialLocationSlug: string;
@@ -38,6 +41,7 @@ interface PrayerTimesAppProps {
 export function PrayerTimesApp({
   initialLocations,
   initialDaily,
+  initialTomorrowDaily,
   initialMonthly,
   initialClock,
   initialLocationSlug,
@@ -57,6 +61,8 @@ export function PrayerTimesApp({
   const [dailyLoading, setDailyLoading] = useState<boolean>(!initialDaily);
   const [dailyErrorCode, setDailyErrorCode] = useState<string | null>(null);
   const [dailyErrorMessage, setDailyErrorMessage] = useState<string | null>(null);
+  const [tomorrowDaily, setTomorrowDaily] = useState<DailyPrayerResponse | null>(initialTomorrowDaily);
+  const [tomorrowLoading, setTomorrowLoading] = useState<boolean>(false);
 
   const [year, setYear] = useState<number>(initialYear);
   const [month, setMonth] = useState<number>(initialMonth);
@@ -68,7 +74,11 @@ export function PrayerTimesApp({
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   const dailyAbortRef = useRef<AbortController | null>(null);
+  const tomorrowAbortRef = useRef<AbortController | null>(null);
   const monthlyAbortRef = useRef<AbortController | null>(null);
+  const tomorrowAttemptedKeyRef = useRef<string | null>(
+    initialTomorrowDaily ? `${initialLocationSlug}:${initialTomorrowDaily.data.date}` : null,
+  );
 
   const syncUrlParams = useCallback(
     (slug: string, nextView: ViewMode, nextYear: number, nextMonth: number) => {
@@ -121,6 +131,33 @@ export function PrayerTimesApp({
     }
   }, []);
 
+  const fetchTomorrowBySlug = useCallback(async (slug: string, tomorrowDate: string) => {
+    tomorrowAbortRef.current?.abort();
+    const controller = new AbortController();
+    tomorrowAbortRef.current = controller;
+
+    setTomorrowLoading(true);
+    try {
+      const res = await fetch(
+        `${getApiV1BaseUrl()}/prayer-times/${encodeURIComponent(slug)}/${tomorrowDate}`,
+        { signal: controller.signal },
+      );
+      if (!res.ok) {
+        setTomorrowDaily(null);
+        return;
+      }
+      const payload = (await res.json()) as DailyPrayerResponse;
+      setTomorrowDaily(payload);
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return;
+      setTomorrowDaily(null);
+    } finally {
+      if (!controller.signal.aborted) {
+        setTomorrowLoading(false);
+      }
+    }
+  }, []);
+
   const fetchMonthly = useCallback(async (slug: string, targetYear: number, targetMonth: number) => {
     monthlyAbortRef.current?.abort();
     const controller = new AbortController();
@@ -161,6 +198,8 @@ export function PrayerTimesApp({
       setClock(next);
       if (next.dateStr !== lastDateRef.current) {
         lastDateRef.current = next.dateStr;
+        tomorrowAttemptedKeyRef.current = null;
+        setTomorrowDaily(null);
         fetchDailyBySlug(selectedSlug);
       }
     };
@@ -194,6 +233,10 @@ export function PrayerTimesApp({
       const targetSlug = urlLoc || savedLoc || initialLocationSlug || DEFAULT_LOCATION_SLUG;
 
       if (targetSlug !== initialLocationSlug || !initialDaily) {
+        if (targetSlug !== initialLocationSlug) {
+          setTomorrowDaily(null);
+          tomorrowAttemptedKeyRef.current = null;
+        }
         setSelectedSlug(targetSlug);
         fetchDailyBySlug(targetSlug);
       }
@@ -205,6 +248,27 @@ export function PrayerTimesApp({
     // Run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Fetch tomorrow's schedule after Isha so the countdown and Fajr time are exact
+  useEffect(() => {
+    if (!daily || daily.data.date !== clock.dateStr) return;
+    const ishaSecs = parseTimeToSeconds(daily.data.prayer_times.isha);
+    if (ishaSecs === null || clock.totalSeconds < ishaSecs) return;
+
+    const tomorrowDate = getTomorrowDateStr(clock.dateStr);
+    if (
+      tomorrowDaily?.data.location.slug === selectedSlug &&
+      tomorrowDaily?.data.date === tomorrowDate
+    ) {
+      return;
+    }
+
+    const cacheKey = `${selectedSlug}:${tomorrowDate}`;
+    if (tomorrowAttemptedKeyRef.current === cacheKey) return;
+
+    tomorrowAttemptedKeyRef.current = cacheKey;
+    fetchTomorrowBySlug(selectedSlug, tomorrowDate);
+  }, [daily, selectedSlug, clock.dateStr, clock.totalSeconds, tomorrowDaily, fetchTomorrowBySlug]);
 
   // Keep monthly data loaded when Monthly view is opened or year/month/location changes
   useEffect(() => {
@@ -225,6 +289,8 @@ export function PrayerTimesApp({
       setSelectedSlug(slug);
       setResolution(null);
       setLocationNotice(null);
+      setTomorrowDaily(null);
+      tomorrowAttemptedKeyRef.current = null;
       try {
         window.localStorage.setItem(STORAGE_LOCATION_KEY, slug);
       } catch {}
@@ -268,6 +334,8 @@ export function PrayerTimesApp({
                 const resolvedSlug = resolvedPayload?.data?.resolved?.acju_location?.slug;
                 if (resolvedSlug) {
                   setSelectedSlug(resolvedSlug);
+                  setTomorrowDaily(null);
+                  tomorrowAttemptedKeyRef.current = null;
                   setResolution({
                     method: resolvedPayload.data.resolved.method,
                     district: resolvedPayload.data.resolved.district,
@@ -294,6 +362,8 @@ export function PrayerTimesApp({
 
           const resolvedSlug = payload.data.location.slug;
           setSelectedSlug(resolvedSlug);
+          setTomorrowDaily(null);
+          tomorrowAttemptedKeyRef.current = null;
           setResolution(payload.data.location.resolution || null);
           setDaily(payload);
           setDailyErrorCode(null);
@@ -459,13 +529,18 @@ export function PrayerTimesApp({
       {view === 'daily' ? (
         <DailySchedule
           daily={daily}
+          tomorrowDaily={tomorrowDaily}
+          tomorrowLoading={tomorrowLoading}
           loading={dailyLoading}
           errorCode={dailyErrorCode}
           errorMessage={dailyErrorMessage}
           clock={clock}
           timeFormat={timeFormat}
           onOpenMonthly={() => handleViewChange('monthly')}
-          onRetry={() => fetchDailyBySlug(selectedSlug)}
+          onRetry={() => {
+            tomorrowAttemptedKeyRef.current = null;
+            fetchDailyBySlug(selectedSlug);
+          }}
         />
       ) : (
         <MonthlyTable
