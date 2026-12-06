@@ -19,6 +19,30 @@ if (!supabaseUrl || !supabaseKey) {
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 
+/**
+ * Loads existing prayer_times row IDs for a location keyed so valid calendar rows
+ * and NULL-date anomaly rows match the partial unique indexes without PostgREST
+ * single-constraint ON CONFLICT limitations.
+ */
+async function getExistingPrayerKeyMap(locationId) {
+  const { data: existingRows, error } = await supabase
+    .from('prayer_times')
+    .select('id, date, source_date_label')
+    .eq('location_id', locationId)
+    .limit(2000);
+
+  if (error) {
+    throw new Error(`Failed to inspect existing prayer_times for location ${locationId}: ${error.message}`);
+  }
+
+  const keyToId = new Map();
+  for (const row of existingRows || []) {
+    const key = row.date ? `valid:${row.date}` : `anomaly:${row.source_date_label}`;
+    keyToId.set(key, row.id);
+  }
+  return keyToId;
+}
+
 async function main() {
   console.log("=== ACJU Prayer Times Data Importer ===\n");
   
@@ -112,9 +136,15 @@ async function main() {
   
   console.log(`✅ Locations processed: ${stats.locations.inserted}`);
 
+  const existingKeysByLocation = new Map();
+
   // Insert Monthly Sources & Prayer Times
   for (const data of allData) {
     const locId = locationMap.get(data.location_id);
+    if (!existingKeysByLocation.has(locId)) {
+      existingKeysByLocation.set(locId, await getExistingPrayerKeyMap(locId));
+    }
+    const keyToId = existingKeysByLocation.get(locId);
     
     // Upsert monthly source
     const { data: sourceData, error: sourceErr } = await supabase
@@ -138,7 +168,7 @@ async function main() {
     
     stats.sources.inserted++;
 
-    // Batch upsert prayer times for the month
+    // Prepare prayer times for partial-index-compatible insert/update
     const prayerRecords = data.days.map(day => {
       const isValid = isValidDateStr(day.date);
       if (!isValid) anomalousDays++;
@@ -156,18 +186,51 @@ async function main() {
       };
     });
 
-    const { error: prayerErr } = await supabase
-      .from('prayer_times')
-      .upsert(prayerRecords, { onConflict: 'location_id, date, source_date_label' });
-      
-    if (prayerErr) {
-      console.error(`❌ Failed to import prayers for ${data.location_id} / ${data.month}:`, prayerErr.message);
-      process.exit(1);
+    const toUpdate = [];
+    const toInsert = [];
+    const nowIso = new Date().toISOString();
+
+    for (const record of prayerRecords) {
+      const key = record.date ? `valid:${record.date}` : `anomaly:${record.source_date_label}`;
+      const existingId = keyToId.get(key);
+      if (existingId !== undefined) {
+        toUpdate.push({ id: existingId, ...record, updated_at: nowIso });
+      } else {
+        toInsert.push(record);
+      }
     }
-    
-    stats.prayers.inserted += prayerRecords.length;
-    process.stdout.write(`\rImporting records... [${stats.prayers.inserted}/${totalDays}]`);
+
+    if (toUpdate.length > 0) {
+      const { error: updateErr } = await supabase
+        .from('prayer_times')
+        .upsert(toUpdate, { onConflict: 'id' });
+      if (updateErr) {
+        console.error(`❌ Failed to update prayers for ${data.location_id} / ${data.month}:`, updateErr.message);
+        process.exit(1);
+      }
+      stats.prayers.updated += toUpdate.length;
+    }
+
+    if (toInsert.length > 0) {
+      const { data: insertedRows, error: insertErr } = await supabase
+        .from('prayer_times')
+        .insert(toInsert)
+        .select('id, date, source_date_label');
+      if (insertErr) {
+        console.error(`❌ Failed to insert prayers for ${data.location_id} / ${data.month}:`, insertErr.message);
+        process.exit(1);
+      }
+      for (const row of insertedRows || []) {
+        const key = row.date ? `valid:${row.date}` : `anomaly:${row.source_date_label}`;
+        keyToId.set(key, row.id);
+      }
+      stats.prayers.inserted += toInsert.length;
+    }
+
+    process.stdout.write(`\rImporting records... [${stats.prayers.inserted + stats.prayers.updated}/${totalDays}]`);
   }
+
+  const totalProcessedPrayers = stats.prayers.inserted + stats.prayers.updated;
 
   // Insert Dataset Version
   const { error: versionErr } = await supabase
@@ -176,7 +239,7 @@ async function main() {
       provider: 'ACJU',
       year: 2026,
       version: 1,
-      record_count: stats.prayers.inserted,
+      record_count: totalProcessedPrayers,
       status: 'Validated'
     }, { onConflict: 'provider, year, version' });
 
@@ -189,7 +252,7 @@ async function main() {
   console.log(`\n=== IMPORT COMPLETE ===`);
   console.log(`Locations imported/updated: ${stats.locations.inserted}`);
   console.log(`Monthly Sources imported/updated: ${stats.sources.inserted}`);
-  console.log(`Prayer Records imported/updated: ${stats.prayers.inserted}`);
+  console.log(`Prayer Records imported: ${stats.prayers.inserted}, updated: ${stats.prayers.updated}`);
   console.log(`Of which anomalous/invalid source dates preserved: ${anomalousDays}`);
   console.log(`\nThe database is now populated and ready for the API!`);
 }

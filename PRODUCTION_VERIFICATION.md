@@ -1,52 +1,48 @@
 # Production API Verification Report
 
-**Date of Verification:** 2026-08-25
-**Production URL:** `[PENDING DEPLOYMENT TO YOUR PREFERRED HOSTING PROVIDER]`
-**Git Tag:** `v1.0.0`
+**Date of Verification:** 2026-12-06
+**Production URL:** `https://salahsl.vercel.app`
+**Vercel Deployment ID:** `dpl_8zoLKxZMvQHDfdMBc6WRWHY34mnb`
+**Supabase Project Ref:** `ipbopxnhotsljdfjrdxg` (`salahsl-api`, `ap-south-1`)
 
-> ⚠️ **DEPLOYMENT STATUS:** The codebase, API architecture, Supabase integration, and Git repository are 100% frozen, audited, and secured for production (Git Tag `v1.0.0` successfully created locally). However, because no specific cloud provider (e.g. Vercel, Railway, Render) or CLI credentials were provided, the API is **not yet publicly live** on a real domain. 
-> 
-> The below verification checklist was executed using a strict production-parity build via `localhost:3000` executing real HTTP network requests against the deployed Supabase database. You must re-verify these endpoints against your public URL once hosted.
+> **DEPLOYMENT STATUS:** Live in production on Vercel (`https://salahsl.vercel.app`) and connected to the `salahsl-api` Supabase database (`13` locations, `156` monthly sources, `4,745` valid prayer records, `13` preserved `2026-02-29` anomalies).
+>
+> All checks below were executed live over HTTPS against `https://salahsl.vercel.app`.
 
 ---
 
-## 1. Network Smoke Tests (Production Parity)
-All HTTP responses, headers, and rate limits were externally verified via raw `fetch` simulating cross-origin client usage.
+## 1. Network Smoke Tests (Live Production)
+All HTTP responses, CORS headers, cache directives, and rate limits were verified via live HTTPS requests against `https://salahsl.vercel.app`.
 
 | Endpoint | Method | Status Code | Validation Notes |
 |----------|--------|-------------|------------------|
-| `/api/v1` | `GET` | `200 OK` | Base API router resolves properly. Exposes API metadata. |
-| `/api/v1/metadata` | `GET` | `200 OK` | Verifies dataset versions, `current_year: 2026`, and `api_version: 1.0.0`. |
-| `/health` | `GET` | `200 OK` | Lightweight infrastructure health check. |
-| `/api/v1/health` | `GET` | `200 OK` | Explicitly tests remote Supabase PostgreSQL connectivity. Returns row counts. |
-| `/api/v1/locations` | `GET` | `200 OK` | Full array of 13 ACJU regions. |
-| `/api/v1/locations/resolve?lat=7.2906&lng=81.6337` | `GET` | `200 OK` | GPS strictly resolved to `batticaloa-ampara` with ADM2/ADM3 metadata. |
-| `/api/v1/prayer-times/today?lat=7.2906&lng=81.6337` | `GET` | `200 OK` | Returns full prayer timetable with injected `resolved` metadata explicitly detailing Sri Lanka geometry match. |
-| `/api/v1/prayer-times/today/all` | `GET` | `200 OK` | Correctly fetches 13 separate timetables for the current date. |
-| `/api/v1/prayer-times/batticaloa-ampara` | `GET` | `200 OK` | Fallback historic query returns correctly. |
+| `/` | `GET` | `200 OK` | Base API metadata resolves properly (`Cache-Control: public, max-age=86400`). |
+| `/api/v1` | `GET` | `200 OK` | Base API router resolves properly (`version: 1.0.0`, `docs: /guide`). |
+| `/api/v1/metadata` | `GET` | `200 OK` | Verifies `provider: ACJU`, `current_year: 2026`, `locations: 13`, `monthly_sources: 156`. |
+| `/health` | `GET` | `404 Not Found` (Vercel) | Only `/` and `/api/(.*)` rewrite to `api/app.js` in `vercel.json` (works locally on Express; use `/api/v1/health` in production). |
+| `/api/v1/health` | `GET` | `200 OK` | Verifies live Supabase DB connectivity (`locations: 13`, `monthly_sources: 156`, `valid_prayer_records: 4745`, `source_anomalies: 13`). |
+| `/api/v1/locations` | `GET` | `200 OK` | Full array of 13 ACJU regions (`Cache-Control: public, max-age=86400`). |
+| `/api/v1/locations/batticaloa-ampara` | `GET` | `200 OK` | Single-location metadata with ACJU source attribution (`RateLimit-Limit: 300`). |
+| `/api/v1/locations/resolve?lat=7.2906&lng=81.6337` | `GET` | `200 OK` | GPS resolved to `batticaloa-ampara` (`Ampara` district / DS division). |
+| `/api/v1/prayer-times/today?location=batticaloa-ampara` | `GET` | `200 OK` | Returns timetable for current Asia/Colombo date (`Cache-Control: public, max-age=300`). |
+| `/api/v1/prayer-times/today?lat=7.2906&lng=81.6337` | `GET` | `200 OK` | Returns prayer timetable with GPS `resolution` metadata. |
+| `/api/v1/prayer-times/today/all` | `GET` | `200 OK` | Returns all 13 regional timetables for today. |
+| `/api/v1/prayer-times/batticaloa-ampara/2026-08-01` | `GET` | `200 OK` | Exact historical/fixed date resolution (`fajr: 04:34`, `sunrise: 05:56`). |
+| `/api/v1/prayer-times/batticaloa-ampara/2026/08` | `GET` | `200 OK` | Returns full 31-day monthly schedule (`Cache-Control: public, max-age=604800`). |
 
 ## 2. Failure Handling & Boundaries
 | Test Condition | Expected Status | Actual Status | Result |
 |----------------|-----------------|---------------|--------|
-| London Coordinates | `400 Bad Request` | `400` | Instantly rejected: `LOCATION_OUTSIDE_SRI_LANKA`. |
-| Ocean Coordinates (Off Galle) | `400 Bad Request` | `400` | Rejected correctly via territorial bounding check. |
-| Unmapped SL Coordinates | `404 Not Found` | `404` | Safely caught: `ACJU_LOCATION_UNRESOLVED`. |
-| Missing Latitude/Longitude | `400 Bad Request` | `400` | Validation successfully blocks execution. |
-| Invalid Location Slug | `404 Not Found` | `404` | Standard error structure verified. |
-| Impossible Date (`2099-01-01`) | `404 Not Found` | `404` | Returns `DATA_NOT_AVAILABLE` natively. |
+| London Coordinates (`51.5074, -0.1278`) | `400 Bad Request` | `400` | Rejected: `LOCATION_OUTSIDE_SRI_LANKA`. |
+| Ocean / Off-coast Coordinates (`5.8, 80.2`) | `404 Not Found` | `404` | Caught: `ACJU_LOCATION_UNRESOLVED`. |
+| Missing Latitude/Longitude (`/resolve`) | `400 Bad Request` | `400` | Rejected: `MISSING_COORDINATES`. |
+| Invalid Location Slug (`nonexistent-slug`) | `404 Not Found` | `404` | Caught: `LOCATION_NOT_FOUND`. |
+| Unavailable Future Date (`2099-01-01`) | `404 Not Found` | `404` | Caught: `DATA_NOT_AVAILABLE`. |
 
 ## 3. Infrastructure & Middleware
 | Middleware | Status | Verification Notes |
 |------------|--------|--------------------|
-| **CORS** | `PASS` | `Access-Control-Allow-Origin: *` successfully present for client consumption. |
-| **Cache Headers** | `PASS` | `/metadata` (`no-store`), `/today` (`max-age=300`), `/locations` (`max-age=86400`). |
-| **Rate Limiting** | `PASS` | `X-RateLimit-Limit` headers correctly reflect 30, 100, and 300 tiers. Exhaustion yields proper `429 Too Many Requests`. |
-| **Secrets & Keys** | `PASS` | Supabase `anon` keys are strictly managed via environment variables. Repo `.git` history verified 100% clean of raw keys. |
-
----
-
-### Final Next Steps for the Administrator:
-1. Provision your chosen host (e.g. `api.yourdomain.com`).
-2. Supply `SUPABASE_URL` and `SUPABASE_ANON_KEY` as production environment variables.
-3. Deploy this repository codebase.
-4. **The backend is complete.** You may immediately begin building Web, Android, iOS, and Bot clients on top of this API.
+| **CORS** | `PASS` | `Access-Control-Allow-Origin: *` verified across `/api/v1/*` and `/` responses. |
+| **Cache Headers** | `PASS` | `/api/v1/health` & `/resolve` (`no-store`), `/today` (`public, max-age=300`), `/locations` & date queries (`public, max-age=86400`), monthly queries (`public, max-age=604800`). |
+| **Rate Limiting** | `PASS` | `RateLimit-Limit` headers verified as `300` on `/health`, `/locations/:slug`, `/locations/resolve` and `30` on `/prayer-times/*`. |
+| **Secrets & Keys** | `PASS` | `SUPABASE_URL` and `SUPABASE_ANON_KEY` stored as sensitive env vars on Vercel `salahsl`. `.env` excluded by `.gitignore`. |
