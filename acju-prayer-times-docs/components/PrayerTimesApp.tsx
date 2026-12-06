@@ -287,7 +287,7 @@ export function PrayerTimesApp({
 
             setLocationNotice(
               payload.error?.message ||
-                'Your coordinates could not be matched to an ACJU zone. Select one manually.',
+                'Your coordinates could not be matched to a Sri Lankan zone. Select one manually.',
             );
             return;
           }
@@ -364,7 +364,7 @@ export function PrayerTimesApp({
               Sri Lanka Prayer Times
             </h1>
             <p className="text-sm text-fd-muted-foreground">
-              Official ACJU schedule for {selectedLocationName}
+              {selectedLocationName}
             </p>
           </div>
 

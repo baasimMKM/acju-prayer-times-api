@@ -1,8 +1,10 @@
 'use client';
 
-import { CalendarDays, ExternalLink, FileText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CalendarDays, Check, Copy, FileText } from 'lucide-react';
 import {
   formatCountdown,
+  formatDailyPrayerTimesText,
   formatLongDate,
   formatTimeDisplay,
   getNextPrayer,
@@ -24,6 +26,33 @@ interface DailyScheduleProps {
   onRetry: () => void;
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (typeof document === 'undefined') return false;
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function DailySchedule({
   daily,
   loading,
@@ -34,6 +63,17 @@ export function DailySchedule({
   onOpenMonthly,
   onRetry,
 }: DailyScheduleProps) {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   if (loading && !daily) {
     return (
       <div className="space-y-4">
@@ -56,7 +96,7 @@ export function DailySchedule({
             {isUnavailable ? `Schedule unavailable for ${formatLongDate(clock.dateStr)}` : 'Could not load daily times'}
           </h2>
           <p className="text-sm text-fd-muted-foreground">
-            {errorMessage || 'Official ACJU prayer times could not be retrieved for this date.'}
+            {errorMessage || 'Prayer times could not be retrieved for this date.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -82,9 +122,28 @@ export function DailySchedule({
     );
   }
 
-  const { prayer_times: prayerTimes, date } = daily.data;
+  const { location, prayer_times: prayerTimes, date } = daily.data;
   const source = daily.meta?.source;
   const nextPrayer = date === clock.dateStr ? getNextPrayer(prayerTimes, clock) : null;
+
+  const handleCopy = async () => {
+    const text = formatDailyPrayerTimesText({
+      locationName: location.name,
+      date,
+      prayerTimes,
+      timeFormat,
+    });
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+
+    setCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+    }, 2000);
+  };
 
   return (
     <div className="space-y-5">
@@ -122,6 +181,27 @@ export function DailySchedule({
           </div>
         </div>
       )}
+
+      {/* Schedule Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs sm:text-sm text-fd-muted-foreground">
+          Timings for {formatLongDate(date)}
+        </span>
+
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-live="polite"
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors no-print ${
+            copied
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              : 'border-fd-border bg-fd-card hover:bg-fd-secondary text-fd-foreground'
+          }`}
+        >
+          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          <span>{copied ? 'Copied' : 'Copy day times'}</span>
+        </button>
+      </div>
 
       {/* 6 Daily Prayer Times Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -180,33 +260,18 @@ export function DailySchedule({
         })}
       </div>
 
-      {/* Attribution Footer */}
-      {source && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs text-fd-muted-foreground">
-          <span>
-            Source:{' '}
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-fd-foreground hover:underline inline-flex items-center gap-1"
-            >
-              <span>{source.name} ({source.abbreviation})</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </span>
-
-          {source.document?.file_url && (
-            <a
-              href={source.document.file_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-fd-foreground hover:underline inline-flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5 text-fd-muted-foreground" />
-              <span>Official ACJU monthly PDF</span>
-            </a>
-          )}
+      {/* Monthly PDF Link */}
+      {source?.document?.file_url && (
+        <div className="flex justify-end pt-1 text-xs text-fd-muted-foreground no-print">
+          <a
+            href={source.document.file_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-fd-foreground hover:underline inline-flex items-center gap-1.5"
+          >
+            <FileText className="w-3.5 h-3.5 text-fd-muted-foreground" />
+            <span>Monthly timetable PDF</span>
+          </a>
         </div>
       )}
     </div>

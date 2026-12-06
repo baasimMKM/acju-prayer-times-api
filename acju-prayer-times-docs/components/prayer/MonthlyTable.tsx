@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, ExternalLink, FileText, Printer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, Printer } from 'lucide-react';
 import {
   formatMonthDayParts,
   formatTimeDisplay,
@@ -248,20 +248,11 @@ export function MonthlyTable({
         </div>
       )}
 
-      {/* Attribution Footer */}
+      {/* Footer PDF link */}
       {source && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs text-fd-muted-foreground">
           <span>
-            Showing {days.length} days for {MONTH_NAMES[month - 1]} {year} ·{' '}
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-fd-foreground hover:underline inline-flex items-center gap-1"
-            >
-              <span>{source.abbreviation}</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            Showing {days.length} days for {MONTH_NAMES[month - 1]} {year}
           </span>
 
           {source.document?.file_url && (
@@ -272,7 +263,7 @@ export function MonthlyTable({
               className="text-fd-foreground hover:underline inline-flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-fd-muted-foreground" />
-              <span>{source.document.file_name || 'Official ACJU PDF'}</span>
+              <span>{source.document.file_name || 'Monthly timetable PDF'}</span>
             </a>
           )}
         </div>

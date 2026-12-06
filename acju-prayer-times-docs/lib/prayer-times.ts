@@ -282,3 +282,21 @@ export function formatCountdown(totalSeconds: number): string {
   }
   return `${minutes}m ${pad(seconds)}s`;
 }
+
+export function formatDailyPrayerTimesText({
+  locationName,
+  date,
+  prayerTimes,
+  timeFormat,
+}: {
+  locationName: string;
+  date: string;
+  prayerTimes: PrayerTimesMap;
+  timeFormat: TimeFormat;
+}): string {
+  const lines = PRAYER_META.map(
+    (item) => `${item.label}: ${formatTimeDisplay(prayerTimes[item.key], timeFormat)}`,
+  );
+
+  return [`Prayer Times - ${locationName}`, formatLongDate(date), '', ...lines].join('\n');
+}

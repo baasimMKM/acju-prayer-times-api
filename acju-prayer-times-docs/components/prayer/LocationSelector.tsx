@@ -98,7 +98,7 @@ export function LocationSelector({
           {open && (
             <div
               role="listbox"
-              aria-label="ACJU Prayer Time Zones"
+              aria-label="Prayer time locations"
               className="absolute z-30 mt-1.5 w-full rounded-lg border border-fd-border bg-fd-popover shadow-lg overflow-hidden"
             >
               <div className="p-2 border-b border-fd-border flex items-center gap-2 bg-fd-secondary/50">
@@ -126,7 +126,7 @@ export function LocationSelector({
               <div className="max-h-72 overflow-y-auto py-1">
                 {filteredLocations.length === 0 ? (
                   <p className="px-3.5 py-4 text-sm text-fd-muted-foreground">
-                    No matching ACJU zones found.
+                    No matching locations found.
                   </p>
                 ) : (
                   filteredLocations.map((loc) => {

@@ -131,16 +131,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <footer className="border-t border-fd-border bg-fd-card/50 py-6 px-4 text-center text-xs text-fd-muted-foreground no-print">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
-            Prayer times sourced from{' '}
+            Source:{' '}
             <a
               href="https://www.acju.lk/prayer-times/"
               target="_blank"
               rel="noopener noreferrer"
               className="text-fd-foreground hover:underline"
             >
-              All Ceylon Jamiyyathul Ulama (ACJU)
+              All Ceylon Jamiyyathul Ulama
             </a>
-            .
           </span>
           <div className="flex items-center gap-4">
             <Link href="/guide" className="hover:text-fd-foreground transition-colors">
