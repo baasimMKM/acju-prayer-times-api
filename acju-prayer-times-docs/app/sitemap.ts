@@ -1,8 +1,9 @@
 import type { MetadataRoute } from 'next';
+import { siteUrl } from '@/lib/shared';
 import { source } from '@/lib/source';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const url = process.env.NEXT_PUBLIC_SITE_URL || 'https://salahsl.vercel.app';
+  const url = siteUrl;
 
   return [
     {

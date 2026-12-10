@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
+import { siteUrl } from '@/lib/shared';
 import { SiteCredits } from '@/components/SiteCredits';
 import { PrayerTimesApp } from '@/components/PrayerTimesApp';
 import {
@@ -115,7 +116,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    url: 'https://salahsl.vercel.app',
+    url: siteUrl,
     name: 'SalahSL | Sri Lanka Prayer Times',
     description:
       'Accurate Islamic prayer times for Sri Lanka sourced from ACJU, featuring GPS location detection, daily timings, and monthly tables.',

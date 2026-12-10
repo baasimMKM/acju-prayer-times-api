@@ -9,3 +9,6 @@ export const gitConfig = {
   repo: 'acju-prayer-times-api',
   branch: 'main',
 };
+
+/** The site's main address, used in links, search engines and shared previews. */
+export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://mora-prayer-times.vercel.app';

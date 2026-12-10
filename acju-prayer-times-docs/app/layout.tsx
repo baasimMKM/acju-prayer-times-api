@@ -2,6 +2,7 @@ import { RootProvider } from 'fumadocs-ui/provider/next';
 import './global.css';
 import { Inter, Geist_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { siteUrl } from '@/lib/shared';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
     'Fajr Dhuhr Asr Maghrib Isha Sri Lanka',
     'Islamic calendar Sri Lanka',
   ],
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://salahsl.vercel.app'),
+  metadataBase: new URL(siteUrl),
   alternates: {
     canonical: '/',
   },

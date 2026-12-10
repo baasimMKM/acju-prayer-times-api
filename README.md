@@ -155,4 +155,4 @@ The source code for SalahSL API is released under the MIT License. Geographic da
 
 This repository is a fork of [acju-prayer-times-api](https://github.com/hasnizihar/acju-prayer-times-api), created by **KR Hasni Zihar** ([@hasnizihar](https://github.com/hasnizihar)) and released under the MIT License. The prayer times API, dataset and website are his work.
 
-The daily poster page (`/poster`) was added by **baasimMKM** ([@baasimMKM](https://github.com/baasimMKM)) for Majlis-ul-Islam, University of Moratuwa.
+The daily poster page ([mora-prayer-times.vercel.app/poster](https://mora-prayer-times.vercel.app/poster)) was added by **baasimMKM** ([@baasimMKM](https://github.com/baasimMKM)) for Majlis-ul-Islam, University of Moratuwa.

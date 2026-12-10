@@ -12,7 +12,7 @@ import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
-import { gitConfig } from '@/lib/shared';
+import { gitConfig, siteUrl } from '@/lib/shared';
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const params = await props.params;
@@ -27,7 +27,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
     '@type': 'TechArticle',
     headline: page.data.title,
     description: page.data.description,
-    url: `https://salahsl.vercel.app${page.url}`,
+    url: `${siteUrl}${page.url}`,
     author: {
       '@type': 'Person',
       name: 'KR Hasni Zihar',
@@ -37,7 +37,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       name: 'SalahSL API',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://salahsl.vercel.app/icon.png',
+        url: `${siteUrl}/icon.png`,
       }
     }
   };

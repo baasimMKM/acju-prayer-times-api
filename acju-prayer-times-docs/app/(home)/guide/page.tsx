@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/shared';
 import { SiteCredits } from '@/components/SiteCredits';
 import Link from 'next/link';
 
@@ -12,7 +13,7 @@ export default function GuidePage() {
     '@graph': [
       {
         '@type': 'WebSite',
-        url: 'https://salahsl.vercel.app/guide',
+        url: `${siteUrl}/guide`,
         name: 'SalahSL API Documentation',
         description: 'Developer-friendly REST API providing Islamic prayer times for Sri Lanka.',
       },
