@@ -1,7 +1,6 @@
 import type { PrayerKey, PrayerTimesMap } from '@/lib/prayer-times';
 
 export const POSTER_SIZE = 1080;
-export const POSTER_LOCATION_SLUG = 'colombo-gampaha-kalutara';
 
 export type ThemeMode = 'sequence' | 'random';
 

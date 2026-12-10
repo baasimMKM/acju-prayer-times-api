@@ -5,7 +5,6 @@ import { Download } from 'lucide-react';
 import {
   loadPosterAssets,
   patternForDate,
-  POSTER_LOCATION_SLUG,
   POSTER_PATTERNS,
   POSTER_SIZE,
   POSTER_THEMES,
@@ -17,10 +16,8 @@ import {
 } from '@/lib/poster';
 import {
   formatLongDate,
-  getApiV1BaseUrl,
   getColomboNow,
   getTomorrowDateStr,
-  type DailyPrayerResponse,
   type PrayerTimesMap,
 } from '@/lib/prayer-times';
 
@@ -70,13 +67,13 @@ export function PosterStudio() {
     setTimes(null);
     setReady(false);
     setError(null);
-    fetch(`${getApiV1BaseUrl()}/prayer-times/${POSTER_LOCATION_SLUG}/${date}`, { signal: controller.signal })
+    fetch(`/poster/times/${date.slice(0, 4)}.json`, { signal: controller.signal })
       .then(async (res) => {
-        if (res.status === 404) throw new Error(`There are no prayer times for ${formatLongDate(date)} yet.`);
-        if (!res.ok) throw new Error('Prayer times could not be loaded. Try again in a minute.');
-        const body = (await res.json()) as DailyPrayerResponse;
-        if (body.data.date !== date) throw new Error('The prayer times returned are for a different date.');
-        setTimes({ date, map: body.data.prayer_times });
+        if (!res.ok && res.status !== 404) throw new Error('Prayer times could not be loaded. Try again in a minute.');
+        const year = res.ok ? ((await res.json()) as Record<string, PrayerTimesMap>) : {};
+        const map = year[date];
+        if (!map) throw new Error(`There are no prayer times for ${formatLongDate(date)} yet.`);
+        setTimes({ date, map });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
