@@ -19,8 +19,8 @@ const BLEND: Record<Blend, PsdBlend> = {
   lighter: 'linear dodge',
 };
 
-/** The poster's pictures and text as a layered PSD, in their original colours. */
-export async function posterToPsd(assets: PosterAssets, options: PosterOptions): Promise<Blob> {
+/** The poster's pictures and text as a layered PSD, in their original colours. Blank leaves out everything but the times. */
+export async function posterToPsd(assets: PosterAssets, options: PosterOptions, blank = false): Promise<Blob> {
   const { writePsd } = await import('ag-psd');
   const { layers } = options.config;
   const draw = (show: Layer[]) => {
@@ -32,7 +32,18 @@ export async function posterToPsd(assets: PosterAssets, options: PosterOptions):
   const plain = (l: Layer): Layer =>
     l.type === 'image' ? { ...l, visible: true, opacity: 1, daily: false, blend: 'source-over' } : { ...l, visible: true, opacity: 1, daily: false };
 
+  const white = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = POSTER_SIZE;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, POSTER_SIZE, POSTER_SIZE);
+    }
+    return canvas;
+  };
   const children = layers
+    .filter(() => !blank)
     .filter((l) => l.type === 'image' || l.type === 'text')
     .map((l) => ({
       name: l.name,
@@ -44,6 +55,7 @@ export async function posterToPsd(assets: PosterAssets, options: PosterOptions):
       top: 0,
       protected: {},
     }));
+  if (!children.length) children.push({ name: 'Background', hidden: false, opacity: 1, blendMode: 'normal', canvas: white(), left: 0, top: 0, protected: {} });
   const guide = layers.filter((l) => l.visible && (l.type === 'time' || l.type === 'date'));
   if (guide.length) children.push({ name: GUIDE_NAME, hidden: true, opacity: 1, blendMode: 'normal', canvas: draw(guide), left: 0, top: 0, protected: { transparency: true, composite: true, position: true } });
   const data = writePsd({ width: POSTER_SIZE, height: POSTER_SIZE, children }, { trimImageData: true, noBackground: true });

@@ -113,28 +113,52 @@ export function Photocraft({ start, onSend, onClose }: PhotocraftProps) {
     [press],
   );
 
+  /** Hands PhotoCraft a file through its own Open command. Resolves to whether it took it. */
   const openFile = useCallback(
-    (file: Blob, name: string) => {
-      const w = win();
-      if (!w) return;
-      const proto = w.HTMLInputElement.prototype;
-      const normal = proto.click;
-      const give = (input: HTMLInputElement) => {
-        const data = new w.DataTransfer();
-        data.items.add(new w.File([file], name));
-        input.files = data.files;
-        input.dispatchEvent(new w.Event('change', { bubbles: true }));
-      };
-      const restore = window.setTimeout(() => (proto.click = normal), 5000);
-      // Answer PhotoCraft's next file question ourselves instead of showing the computer's file window.
-      proto.click = function (this: HTMLInputElement) {
-        if (this.type !== 'file') return normal.call(this);
-        window.clearTimeout(restore);
-        proto.click = normal;
-        give(this);
-      };
-      press('o');
-    },
+    (file: Blob, name: string) =>
+      new Promise<boolean>((resolve) => {
+        const w = win();
+        if (!w) return resolve(false);
+        const proto = w.HTMLInputElement.prototype;
+        const normal = proto.click;
+        let finished = false;
+        const finish = (ok: boolean) => {
+          if (finished) return;
+          finished = true;
+          window.clearInterval(timer);
+          proto.click = normal;
+          resolve(ok);
+        };
+        const give = (input: HTMLInputElement) => {
+          const data = new w.DataTransfer();
+          data.items.add(new w.File([file], name));
+          input.files = data.files;
+          input.dispatchEvent(new w.Event('change', { bubbles: true }));
+        };
+        // Usually PhotoCraft asks the browser for a file, which is answered here.
+        proto.click = function (this: HTMLInputElement) {
+          if (this.type !== 'file') return normal.call(this);
+          give(this);
+          finish(true);
+        };
+        // But if the browser would not allow that, it shows its own box with a file button and Ok.
+        const started = Date.now();
+        let asked = 0;
+        const timer = window.setInterval(() => {
+          const overlay = w.document.getElementById('rfd-overlay');
+          const input = w.document.querySelector<HTMLInputElement>('#rfd-input');
+          const ok = overlay?.querySelector<HTMLButtonElement>('button');
+          if (overlay && !overlay.classList.contains('hidden') && input && ok) {
+            give(input);
+            ok.click();
+            finish(true);
+          } else if (Date.now() - started > 12_000) finish(false);
+          else if (Date.now() - asked > 4000) {
+            asked = Date.now();
+            press('o');
+          }
+        }, 100);
+      }),
     [press],
   );
 
@@ -236,10 +260,11 @@ export function Photocraft({ start, onSend, onClose }: PhotocraftProps) {
     const timer = window.setTimeout(() => {
       opened.current = true;
       surface()?.focus();
-      if (start) {
-        openFile(start.file, start.name);
-        setStatus('Your design is open. Changes save by themselves.');
-      } else setStatus('Ready. Changes save by themselves.');
+      if (!start) return setStatus('Ready. Changes save by themselves.');
+      setStatus('Opening your design…');
+      openFile(start.file, start.name).then((ok) =>
+        setStatus(ok ? 'Your design is open. Changes save by themselves.' : 'Your design did not open by itself. Press Close and try again.'),
+      );
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [ready, start, openFile]);

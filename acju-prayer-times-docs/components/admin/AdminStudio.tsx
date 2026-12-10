@@ -53,7 +53,7 @@ import {
   type ThemeConfig,
   type TypeLayer,
 } from '@/lib/poster-config';
-import { loadWork, type SavedWork } from '@/lib/draft-store';
+import { loadWork, setAside, type SavedWork } from '@/lib/draft-store';
 import { POSTER_PATTERNS } from '@/lib/poster-themes';
 import { daysInYear, parseTimetable, toCsv, type YearTimes } from '@/lib/poster-times';
 import { getColomboNow } from '@/lib/prayer-times';
@@ -213,7 +213,8 @@ export function AdminStudio() {
   const [selected, setSelected] = useState<string[]>([]);
   const [alignTo, setAlignTo] = useState<'poster' | 'each'>('poster');
   const [editor, setEditor] = useState<{ start: SavedWork | null } | null>(null);
-  const [kept, setKept] = useState<SavedWork | null>(null);
+  const [kept, setKept] = useState<{ last?: SavedWork; before?: SavedWork }>({});
+  const [from, setFrom] = useState<'last' | 'before' | 'poster' | 'blank' | null>(null);
   const [cutting, setCutting] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -537,18 +538,26 @@ export function AdminStudio() {
       setMessage({ text: 'Published. Staff will see it within a minute.' });
     });
 
-  const openEditor = async () => {
-    const before = await loadWork();
-    if (before) setKept(before);
-    else await editPoster();
-  };
-  const editPoster = () =>
-    work('Preparing your design…', async () => {
-      if (!assets || !options) throw new Error('Wait for the poster preview to appear, then try again.');
-      const { posterToPsd } = await import('@/lib/psd-export');
-      const file = await posterToPsd(assets, options);
-      setKept(null);
-      setEditor({ start: { name: 'poster.psd', file, at: Date.now() } });
+  useEffect(() => {
+    if (editor) return;
+    Promise.all([loadWork('photocraft'), loadWork('photocraft-before')]).then(([last, before]) => setKept({ last, before }));
+  }, [editor]);
+  const source = from && (from === 'poster' || from === 'blank' || kept[from]) ? from : kept.last ? 'last' : 'poster';
+  const openEditor = () =>
+    work('Opening…', async () => {
+      let start: SavedWork;
+      if (source === 'last' || source === 'before') {
+        const work = kept[source];
+        if (!work) return;
+        start = work;
+      } else {
+        if (!assets || !options) throw new Error('Wait for the poster preview to appear, then try again.');
+        const { posterToPsd } = await import('@/lib/psd-export');
+        start = { name: 'poster.psd', file: await posterToPsd(assets, options, source === 'blank'), at: Date.now() };
+      }
+      if (source !== 'last') await setAside();
+      setFrom(null);
+      setEditor({ start });
     });
   const closeEditor = useCallback(() => setEditor(null), []);
 
@@ -991,32 +1000,31 @@ export function AdminStudio() {
               </Section>
 
               <Section title="Photocraft" hint="A full picture editor, for use on a computer. Effects such as shadows and glows come back with your design.">
-                {kept ? (
-                  <div className="space-y-3 text-sm">
-                    <p className="text-fd-muted-foreground">
-                      Your last Photocraft design is from {new Date(kept.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className={button}
-                        onClick={() => {
-                          setEditor({ start: kept });
-                          setKept(null);
-                        }}
-                      >
-                        Continue that design
-                      </button>
-                      <button type="button" className={button} disabled={!!busy || waiting} onClick={editPoster}>
-                        Start from this poster
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button type="button" className={button} disabled={!!busy || !hasStore || waiting} onClick={openEditor}>
-                    Open Photocraft
-                  </button>
-                )}
+                <div className="space-y-2 text-sm">
+                  {(
+                    [
+                      ['last', 'Last saved design', kept.last],
+                      ['before', 'The saved design before that', kept.before],
+                      ['poster', 'This poster’s design', true],
+                      ['blank', 'Blank', true],
+                    ] as const
+                  )
+                    .filter(([, , available]) => available)
+                    .map(([id, label, work]) => (
+                      <label key={id} className="flex items-center gap-2">
+                        <input type="radio" name="photocraft-from" className="accent-emerald-500" checked={source === id} onChange={() => setFrom(id)} />
+                        {label}
+                        {typeof work === 'object' && (
+                          <span className="text-fd-muted-foreground">
+                            {new Date(work.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                </div>
+                <button type="button" className={button} disabled={!!busy || !hasStore || waiting} onClick={openEditor}>
+                  Open Photocraft
+                </button>
               </Section>
 
               <Section title="Start a new design" hint="This replaces the pictures and text. Your prayer times stay, ready to drag into place.">

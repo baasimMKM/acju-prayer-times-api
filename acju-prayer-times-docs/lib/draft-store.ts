@@ -30,4 +30,10 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
 }
 
 export const saveWork = (work: SavedWork) => run('readwrite', (s) => s.put(work, 'photocraft')).then(() => undefined);
-export const loadWork = () => run<SavedWork | undefined>('readonly', (s) => s.get('photocraft')).catch(() => undefined);
+export type Slot = 'photocraft' | 'photocraft-before';
+export const loadWork = (slot: Slot = 'photocraft') => run<SavedWork | undefined>('readonly', (s) => s.get(slot)).catch(() => undefined);
+/** Puts the last design aside, so starting another one does not replace it. */
+export async function setAside() {
+  const last = await loadWork();
+  if (last) await run('readwrite', (s) => s.put(last, 'photocraft-before')).catch(() => undefined);
+}
