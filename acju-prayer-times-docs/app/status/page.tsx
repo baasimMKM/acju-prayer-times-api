@@ -13,7 +13,7 @@ async function getStatus() {
     const baseUrl = getApiV1BaseUrl();
     const res = await fetch(`${baseUrl}/health`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(9000),
     });
     return res.ok;
   } catch {
