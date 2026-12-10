@@ -150,3 +150,9 @@ The API uses semantic versioning and is currently at **v1.0.0**.
 ## License
 
 The source code for SalahSL API is released under the MIT License. Geographic data and prayer-time datasets may be subject to their respective third-party licenses and attribution requirements. See the `LICENSE` file for details.
+
+## Credits
+
+This repository is a fork of [acju-prayer-times-api](https://github.com/hasnizihar/acju-prayer-times-api), created by **KR Hasni Zihar** ([@hasnizihar](https://github.com/hasnizihar)) and released under the MIT License. The prayer times API, dataset and website are his work.
+
+The daily poster page (`/poster`) was added in this fork for Majlis-ul-Islam, University of Moratuwa.

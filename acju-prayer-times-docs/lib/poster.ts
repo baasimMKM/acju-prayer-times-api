@@ -40,11 +40,11 @@ export const POSTER_PATTERNS: readonly PosterPattern[] = [
 
 /** Positions on the 1080×1080 artwork, measured from the original design. */
 const TIME_SLOTS: ReadonlyArray<{ key: PrayerKey; x: number; color: string; shade: string; depth: number; arch: readonly [number, number] }> = [
-  { key: 'fajr', x: 110, color: '#ffe9f1', shade: '12,6,40', depth: 0.25, arch: [27, 192] },
-  { key: 'dhuhr', x: 325, color: '#ffffff', shade: '0,28,84', depth: 0.62, arch: [234, 410] },
-  { key: 'asr', x: 540, color: '#ffffff', shade: '84,36,0', depth: 0.66, arch: [450, 628] },
-  { key: 'maghrib', x: 755, color: '#ffe8df', shade: '70,8,0', depth: 0.5, arch: [667, 842] },
-  { key: 'isha', x: 970, color: '#dce3ff', shade: '0,6,36', depth: 0.2, arch: [884, 1049] },
+  { key: 'fajr', x: 110, color: '#ffe9f1', shade: '12,6,40', depth: 0, arch: [27, 192] },
+  { key: 'dhuhr', x: 325, color: '#ffffff', shade: '0,28,84', depth: 0.22, arch: [234, 410] },
+  { key: 'asr', x: 540, color: '#ffffff', shade: '84,36,0', depth: 0.24, arch: [450, 628] },
+  { key: 'maghrib', x: 755, color: '#ffe8df', shade: '70,8,0', depth: 0.12, arch: [667, 842] },
+  { key: 'isha', x: 970, color: '#dce3ff', shade: '0,6,36', depth: 0, arch: [884, 1049] },
 ];
 const HOUR_BASELINE = 492;
 const MINUTE_BASELINE = 617;
@@ -309,17 +309,12 @@ export function renderPoster(canvas: HTMLCanvasElement, assets: PosterAssets, op
   for (const slot of slots) {
     drawShade(ctx, slot.arch, slot.shade, slot.depth);
     ctx.fillStyle = slot.color;
-    // A wide soft shadow, then a tight one, keeps the digits clear of bright clouds.
-    for (const [blur, alpha] of [
-      [22, 0.75],
-      [5, 0.85],
-    ]) {
-      ctx.shadowColor = `rgba(${slot.shade},${alpha})`;
-      ctx.shadowBlur = blur;
-      ctx.shadowOffsetY = 2;
-      ctx.fillText(slot.time[0], slot.x, HOUR_BASELINE, DIGIT_MAX_WIDTH);
-      ctx.fillText(slot.time[1], slot.x, MINUTE_BASELINE, DIGIT_MAX_WIDTH);
-    }
+    // One light shadow, just enough to lift the digits off bright clouds.
+    ctx.shadowColor = `rgba(${slot.shade},0.45)`;
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 1;
+    ctx.fillText(slot.time[0], slot.x, HOUR_BASELINE, DIGIT_MAX_WIDTH);
+    ctx.fillText(slot.time[1], slot.x, MINUTE_BASELINE, DIGIT_MAX_WIDTH);
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
