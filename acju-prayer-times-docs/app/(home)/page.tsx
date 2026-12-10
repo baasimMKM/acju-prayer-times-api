@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
+import { SiteCredits } from '@/components/SiteCredits';
 import { PrayerTimesApp } from '@/components/PrayerTimesApp';
 import {
   DEFAULT_LOCATION_SLUG,
@@ -166,6 +167,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               Status
             </Link>
           </div>
+        </div>
+        <div className="mt-4">
+          <SiteCredits />
         </div>
       </footer>
     </main>
