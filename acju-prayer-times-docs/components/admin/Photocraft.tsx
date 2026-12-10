@@ -10,11 +10,49 @@ import { saveWork, type SavedWork } from '@/lib/draft-store';
  * - a file is handed to it through its own Open dialog.
  */
 
+const BASE = '/photocraft/';
 const IDLE_MS = 2500;
 const AUTOSAVE_MS = 20_000;
 const SAVE_WAIT_MS = 15_000;
 
 type FrameWindow = Window & { HTMLAnchorElement: typeof HTMLAnchorElement; HTMLInputElement: typeof HTMLInputElement; KeyboardEvent: typeof KeyboardEvent; Event: typeof Event; File: typeof File; DataTransfer: typeof DataTransfer; DecompressionStream?: unknown };
+
+type Progress = { step: 'download'; done: number; total: number } | { step: 'start' } | { step: 'failed'; why: string };
+
+/** PhotoCraft's big files by name, kept so the frame does not download them again. */
+const files = new Map<string, Blob>();
+
+/** Downloads PhotoCraft's big files, reporting progress. */
+async function download(report: (done: number, total: number) => void, signal: AbortSignal) {
+  const list = await (await fetch(`${BASE}app/parts.txt`, { cache: 'no-cache', signal })).text();
+  const names = list
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => /^[\w.-]+\.part-[a-z]+$/.test(l));
+  if (!names.length) throw new Error('missing');
+  if (names.every((n) => files.has(n))) return;
+  const urls = names.map((n) => `${BASE}app/${n}`);
+  const sizes = await Promise.all(urls.map(async (u) => Number((await fetch(u, { method: 'HEAD', signal })).headers.get('content-length')) || 0));
+  const total = sizes.reduce((a, b) => a + b, 0);
+  let done = 0;
+  report(0, total);
+  for (const [i, url] of urls.entries()) {
+    const chunks: BlobPart[] = [];
+    const res = await fetch(url, { signal });
+    if (!res.ok || !res.body) throw new Error('missing');
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done: end, value } = await reader.read();
+      if (end) break;
+      chunks.push(value);
+      done += value.length;
+      report(done, total);
+    }
+    files.set(names[i], new Blob(chunks));
+  }
+}
+
+const megabytes = (n: number) => (n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0);
 
 const button = 'rounded-md border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40';
 
@@ -28,7 +66,9 @@ interface PhotocraftProps {
 export function Photocraft({ start, onSend, onClose }: PhotocraftProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const [status, setStatus] = useState('Loading Photocraft. The first time can take a minute…');
+  const [status, setStatus] = useState('Loading Photocraft…');
+  const [progress, setProgress] = useState<Progress>({ step: 'download', done: 0, total: 0 });
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const lastInput = useRef(0);
   const lastSave = useRef(0);
@@ -135,18 +175,60 @@ export function Photocraft({ start, onSend, onClose }: PhotocraftProps) {
     w.document.addEventListener('keydown', (e) => e.isTrusted && touched(), { capture: true });
   };
 
+  useEffect(() => {
+    const stop = new AbortController();
+    let shown = 0;
+    setProgress({ step: 'download', done: 0, total: 0 });
+    download((done, total) => {
+      // A redraw per chunk would be hundreds a second.
+      if (done < total && Date.now() - shown < 100) return;
+      shown = Date.now();
+      setProgress({ step: 'download', done, total });
+    }, stop.signal)
+      .then(() => setProgress({ step: 'start' }))
+      .catch(() => {
+        if (!stop.signal.aborted) setProgress({ step: 'failed', why: 'Photocraft could not be downloaded. Check your internet connection.' });
+      });
+    return () => stop.abort();
+  }, [attempt]);
+
+  const starting = progress.step === 'start';
+  useEffect(() => {
+    if (!starting || ready) return;
+    const timer = window.setTimeout(() => setProgress({ step: 'failed', why: 'Photocraft is not starting. Close other heavy tabs and try again.' }), 120_000);
+    return () => window.clearTimeout(timer);
+  }, [starting, ready]);
+
+  // Hand the downloaded files to the frame before it asks for them. If this is ever too late, it just downloads them.
+  useEffect(() => {
+    if (!starting || ready) return;
+    const timer = window.setInterval(() => {
+      const w = win();
+      if (!w || !w.location.pathname.startsWith(BASE)) return;
+      window.clearInterval(timer);
+      const normal = w.fetch.bind(w);
+      w.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const file = files.get(url.split(/[?#]/)[0].split('/').pop() ?? '');
+        const Made = (w as unknown as { Response: typeof Response }).Response;
+        return file ? Promise.resolve(new Made(file, { headers: { 'Content-Type': 'application/octet-stream' } })) : normal(input, init);
+      };
+    }, 2);
+    return () => window.clearInterval(timer);
+  }, [starting, ready]);
+
   // PhotoCraft removes its loading message once it runs.
   useEffect(() => {
-    if (ready) return;
+    if (ready || !starting) return;
     const timer = window.setInterval(() => {
       const doc = win()?.document;
       if (!doc?.getElementById('photocraft_canvas') || doc.readyState !== 'complete') return;
       const stopped = doc.getElementById('photocraft_stopped');
-      if (stopped && !stopped.hidden) setStatus('Photocraft could not start in this browser. Try Chrome or Edge on a computer.');
+      if (stopped && !stopped.hidden) setProgress({ step: 'failed', why: 'Photocraft could not start in this browser. Try Chrome or Edge on a computer.' });
       else if (!doc.getElementById('photocraft_loading')) setReady(true);
     }, 300);
     return () => window.clearInterval(timer);
-  }, [ready]);
+  }, [ready, starting]);
 
   useEffect(() => {
     if (!ready || opened.current) return;
@@ -204,6 +286,8 @@ export function Photocraft({ start, onSend, onClose }: PhotocraftProps) {
     onClose();
   };
 
+  const percent = progress.step === 'download' ? (progress.total ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0) : 100;
+
   return (
     <div role="dialog" aria-modal="true" aria-label="Photocraft" className="fixed inset-0 z-50 flex flex-col bg-[#262626]">
       <div className="flex flex-wrap items-center gap-2 border-b border-black bg-neutral-900 px-3 py-2">
@@ -239,7 +323,51 @@ export function Photocraft({ start, onSend, onClose }: PhotocraftProps) {
           Use in poster
         </button>
       </div>
-      <iframe ref={frame} src="/photocraft/index.html" title="Photocraft" allow="fullscreen; clipboard-read; clipboard-write" onLoad={onLoad} className="min-h-0 w-full flex-1 border-0" />
+      <div className="relative min-h-0 flex-1">
+        {starting && (
+          <iframe ref={frame} src={`${BASE}index.html`} title="Photocraft" allow="fullscreen; clipboard-read; clipboard-write" onLoad={onLoad} className="h-full w-full border-0" />
+        )}
+        {!ready && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#262626] p-6">
+            <div className="w-full max-w-sm space-y-4 text-center text-neutral-200">
+              {progress.step === 'failed' ? (
+                <>
+                  <p role="alert" className="text-sm">
+                    {progress.why}
+                  </p>
+                  <button type="button" className={button} onClick={() => setAttempt((n) => n + 1)}>
+                    Try again
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium">{progress.step === 'download' ? 'Loading Photocraft' : 'Starting Photocraft'}</p>
+                  <div
+                    role="progressbar"
+                    aria-label="Loading Photocraft"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={percent}
+                    className="h-2.5 overflow-hidden rounded-full bg-white/15"
+                  >
+                    <div
+                      className={`h-full rounded-full bg-emerald-500 transition-[width] duration-200 ${progress.step === 'start' ? 'animate-pulse' : ''}`}
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                  <p className="text-sm tabular-nums text-neutral-400">
+                    {progress.step === 'download'
+                      ? progress.total
+                        ? `${percent}%, ${megabytes(progress.done)} of ${megabytes(progress.total)} MB`
+                        : 'Connecting…'
+                      : 'Almost ready…'}
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

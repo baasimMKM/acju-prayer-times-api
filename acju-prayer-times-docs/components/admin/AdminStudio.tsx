@@ -425,7 +425,7 @@ export function AdminStudio() {
         const old = ls.find((o): o is ImageLayer => o.type === 'image' && o.name === l.name && !used.has(o.id));
         if (!old) return l;
         used.add(old.id);
-        return { ...l, id: old.id, daily: old.daily, tint: old.tint, locked: old.locked };
+        return { ...l, id: old.id, daily: old.daily, tint: old.tint, locked: l.locked || old.locked };
       });
       const withPatterns = art.flatMap((l): Layer[] => [l, ...ls.filter((o) => o.type === 'pattern' && o.clip === l.id)]);
       return [...withPatterns, ...ls.filter((l) => l.type === 'time' || l.type === 'date')];
@@ -470,7 +470,7 @@ export function AdminStudio() {
   const openPsd = (file: File) =>
     work('Opening the PSD…', async () => {
       const { readPsdLayers } = await import('@/lib/psd-import');
-      const { layers, skipped, styled } = await readPsdLayers(file);
+      const { finished, layers } = await readPsdLayers(file);
       if (!layers.length) throw new Error('That PSD has no picture layers.');
       if (layers.length > 40) throw new Error(`That PSD has ${layers.length} layers. Merge some so there are 40 or fewer.`);
       const add: ImageLayer[] = [];
@@ -479,12 +479,14 @@ export function AdminStudio() {
         const name = await uploadCanvas(l.canvas);
         const { x, y, w, h, opacity, visible, blend } = l;
         const covers = x <= 1 && y <= 1 && x + w >= 1079 && y + h >= 1079;
-        add.push(imageLayer(newId('img'), l.name.slice(0, 60), name, { x, y, w, h, opacity, visible, blend, locked: covers }));
+        add.push(imageLayer(newId('img'), l.name.slice(0, 60), name, { x, y, w, h, opacity, visible, blend, locked: finished || covers }));
       }
       replaceArt(add);
-      const styleNote = styled.length ? ` Shadows and other layer styles are not included (${styled.slice(0, 3).join(', ')}).` : '';
-      const note = skipped.length ? ` ${skipped.length} could not be used (${skipped.slice(0, 3).join(', ')}): turn them into pictures first.` : '';
-      setMessage({ text: `${add.length} layers added. Tick the ones that change colour each day.${note}${styleNote}`, bad: skipped.length + styled.length > 0 });
+      setMessage({
+        text: finished
+          ? 'Design added with all its effects. Click the palette on each layer that should change colour daily.'
+          : `${add.length} layers added. Click the palette on each one that should change colour daily.`,
+      });
     });
 
   const saveCut = (part: Blob) =>
@@ -988,11 +990,11 @@ export function AdminStudio() {
                 </ul>
               </Section>
 
-              <Section title="Photocraft" hint="A full picture editor. Use it on a computer. The times are only a preview there; move them here.">
+              <Section title="Photocraft" hint="A full picture editor, for use on a computer. Effects such as shadows and glows come back with your design.">
                 {kept ? (
                   <div className="space-y-3 text-sm">
                     <p className="text-fd-muted-foreground">
-                      You have unfinished work from {new Date(kept.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+                      Your last Photocraft design is from {new Date(kept.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -1003,7 +1005,7 @@ export function AdminStudio() {
                           setKept(null);
                         }}
                       >
-                        Continue it
+                        Continue that design
                       </button>
                       <button type="button" className={button} disabled={!!busy || waiting} onClick={editPoster}>
                         Start from this poster

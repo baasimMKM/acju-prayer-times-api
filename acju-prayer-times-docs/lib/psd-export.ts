@@ -45,7 +45,7 @@ export async function posterToPsd(assets: PosterAssets, options: PosterOptions):
       protected: {},
     }));
   const guide = layers.filter((l) => l.visible && (l.type === 'time' || l.type === 'date'));
-  if (guide.length) children.push({ name: GUIDE_NAME, hidden: false, opacity: 1, blendMode: 'normal', canvas: draw(guide), left: 0, top: 0, protected: { transparency: true, composite: true, position: true } });
+  if (guide.length) children.push({ name: GUIDE_NAME, hidden: true, opacity: 1, blendMode: 'normal', canvas: draw(guide), left: 0, top: 0, protected: { transparency: true, composite: true, position: true } });
   const data = writePsd({ width: POSTER_SIZE, height: POSTER_SIZE, children }, { trimImageData: true, noBackground: true });
   return new Blob([data], { type: 'image/vnd.adobe.photoshop' });
 }
