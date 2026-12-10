@@ -39,12 +39,12 @@ export const POSTER_PATTERNS: readonly PosterPattern[] = [
 ];
 
 /** Positions on the 1080×1080 artwork, measured from the original design. */
-const TIME_SLOTS: ReadonlyArray<{ key: PrayerKey; x: number; color: string }> = [
-  { key: 'fajr', x: 110, color: '#ffe9f1' },
-  { key: 'dhuhr', x: 325, color: '#dde4ff' },
-  { key: 'asr', x: 540, color: '#ffefd9' },
-  { key: 'maghrib', x: 755, color: '#ffe8df' },
-  { key: 'isha', x: 970, color: '#dce3ff' },
+const TIME_SLOTS: ReadonlyArray<{ key: PrayerKey; x: number; color: string; shade: string; depth: number; arch: readonly [number, number] }> = [
+  { key: 'fajr', x: 110, color: '#ffe9f1', shade: '12,6,40', depth: 0.25, arch: [27, 192] },
+  { key: 'dhuhr', x: 325, color: '#ffffff', shade: '0,28,84', depth: 0.62, arch: [234, 410] },
+  { key: 'asr', x: 540, color: '#ffffff', shade: '84,36,0', depth: 0.66, arch: [450, 628] },
+  { key: 'maghrib', x: 755, color: '#ffe8df', shade: '70,8,0', depth: 0.5, arch: [667, 842] },
+  { key: 'isha', x: 970, color: '#dce3ff', shade: '0,6,36', depth: 0.2, arch: [884, 1049] },
 ];
 const HOUR_BASELINE = 492;
 const MINUTE_BASELINE = 617;
@@ -127,7 +127,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 export async function loadPosterAssets(): Promise<PosterAssets> {
-  const font = new FontFace(DIGIT_FONT, 'url(/poster/digits.woff2)', { weight: '500' });
+  const font = new FontFace(DIGIT_FONT, 'url(/poster/digits.woff2)', { weight: '600' });
   const [background, lettering, mask] = await Promise.all([
     loadImage('/poster/background.png'),
     loadImage('/poster/lettering.png'),
@@ -265,6 +265,19 @@ function drawPattern(
   ctx.drawImage(layer, 0, 0);
 }
 
+/** Darkens the sky behind one column of digits, inside its arch, fading out above and below. */
+function drawShade(ctx: CanvasRenderingContext2D, [left, right]: readonly [number, number], shade: string, depth: number) {
+  const top = 365;
+  const bottom = 680;
+  const gradient = ctx.createLinearGradient(0, top, 0, bottom);
+  gradient.addColorStop(0, `rgba(${shade},0)`);
+  gradient.addColorStop(0.25, `rgba(${shade},${depth})`);
+  gradient.addColorStop(0.75, `rgba(${shade},${depth})`);
+  gradient.addColorStop(1, `rgba(${shade},0)`);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(left, top, right - left, bottom - top);
+}
+
 export interface PosterOptions {
   date: string;
   times: PrayerTimesMap;
@@ -292,10 +305,23 @@ export function renderPoster(canvas: HTMLCanvasElement, assets: PosterAssets, op
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `500 ${DIGIT_SIZE}px ${DIGIT_FONT}`;
+  ctx.font = `600 ${DIGIT_SIZE}px ${DIGIT_FONT}`;
   for (const slot of slots) {
+    drawShade(ctx, slot.arch, slot.shade, slot.depth);
     ctx.fillStyle = slot.color;
-    ctx.fillText(slot.time[0], slot.x, HOUR_BASELINE, DIGIT_MAX_WIDTH);
-    ctx.fillText(slot.time[1], slot.x, MINUTE_BASELINE, DIGIT_MAX_WIDTH);
+    // A wide soft shadow, then a tight one, keeps the digits clear of bright clouds.
+    for (const [blur, alpha] of [
+      [22, 0.75],
+      [5, 0.85],
+    ]) {
+      ctx.shadowColor = `rgba(${slot.shade},${alpha})`;
+      ctx.shadowBlur = blur;
+      ctx.shadowOffsetY = 2;
+      ctx.fillText(slot.time[0], slot.x, HOUR_BASELINE, DIGIT_MAX_WIDTH);
+      ctx.fillText(slot.time[1], slot.x, MINUTE_BASELINE, DIGIT_MAX_WIDTH);
+    }
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
   }
 }
