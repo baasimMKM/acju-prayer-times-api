@@ -32,8 +32,9 @@ async function download(report: (done: number, total: number) => void, signal: A
   if (!names.length) throw new Error('missing');
   if (names.every((n) => files.has(n))) return;
   const urls = names.map((n) => `${BASE}app/${n}`);
-  const sizes = await Promise.all(urls.map(async (u) => Number((await fetch(u, { method: 'HEAD', signal })).headers.get('content-length')) || 0));
-  const total = sizes.reduce((a, b) => a + b, 0);
+  // The host does not report file sizes, so they are listed in a file of our own.
+  const sizes = (await (await fetch(`${BASE}sizes.json`, { cache: 'no-cache', signal })).json()) as Record<string, number>;
+  const total = names.reduce((sum, n) => sum + (sizes[n] ?? 0), 0);
   let done = 0;
   report(0, total);
   for (const [i, url] of urls.entries()) {
