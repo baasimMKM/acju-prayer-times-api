@@ -31,6 +31,7 @@ export function baseOptions(): BaseLayoutProps {
     },
     links: [
       { text: 'Prayer Times', url: '/' },
+      { text: 'Daily Poster', url: '/poster' },
       { text: 'Docs', url: '/docs', active: 'nested-url' },
       { text: 'API Reference', url: '/docs/api-reference' },
       { text: 'Status', url: '/status' },
