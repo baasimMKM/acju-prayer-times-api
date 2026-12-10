@@ -23,6 +23,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { CutOut } from '@/components/admin/CutOut';
+import { Photocraft } from '@/components/admin/Photocraft';
 import { moved, PosterCanvas } from '@/components/admin/PosterCanvas';
 import {
   assetNames,
@@ -52,6 +53,7 @@ import {
   type ThemeConfig,
   type TypeLayer,
 } from '@/lib/poster-config';
+import { loadWork, type SavedWork } from '@/lib/draft-store';
 import { POSTER_PATTERNS } from '@/lib/poster-themes';
 import { daysInYear, parseTimetable, toCsv, type YearTimes } from '@/lib/poster-times';
 import { getColomboNow } from '@/lib/prayer-times';
@@ -210,6 +212,8 @@ export function AdminStudio() {
   const [previewTheme, setPreviewTheme] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [alignTo, setAlignTo] = useState<'poster' | 'each'>('poster');
+  const [editor, setEditor] = useState<{ start: SavedWork | null } | null>(null);
+  const [kept, setKept] = useState<SavedWork | null>(null);
   const [cutting, setCutting] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -358,7 +362,7 @@ export function AdminStudio() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (cutting || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'file'].includes(t.type)) || t instanceof HTMLSelectElement) return;
+      if (cutting || editor || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'file'].includes(t.type)) || t instanceof HTMLSelectElement) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 'z') {
@@ -382,7 +386,7 @@ export function AdminStudio() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, cutting, undo, redo, removeLayers, setLayers]);
+  }, [selected, cutting, editor, undo, redo, removeLayers, setLayers]);
 
   const upload = useCallback(async (body: Blob | string, type: string) => {
     const res = await fetch('/api/admin/upload', { method: 'POST', headers: { 'Content-Type': type }, body });
@@ -410,9 +414,22 @@ export function AdminStudio() {
     const at = ls.findIndex(isType);
     return at < 0 ? [...ls, ...add] : [...ls.slice(0, at), ...add, ...ls.slice(at)];
   };
-  /** Replaces all art, keeping the prayer times and the date. */
-  const replaceArt = (add: Layer[]) => {
-    setLayers((ls) => [...add, ...ls.filter((l) => l.type === 'time' || l.type === 'date')]);
+  /**
+   * Replaces all art, keeping the prayer times and the date. A layer that comes back under the same name
+   * keeps its daily colour setting, and patterns drawn inside it stay with it.
+   */
+  const replaceArt = (add: ImageLayer[]) => {
+    setLayers((ls) => {
+      const used = new Set<string>();
+      const art = add.map((l) => {
+        const old = ls.find((o): o is ImageLayer => o.type === 'image' && o.name === l.name && !used.has(o.id));
+        if (!old) return l;
+        used.add(old.id);
+        return { ...l, id: old.id, daily: old.daily, tint: old.tint, locked: old.locked };
+      });
+      const withPatterns = art.flatMap((l): Layer[] => [l, ...ls.filter((o) => o.type === 'pattern' && o.clip === l.id)]);
+      return [...withPatterns, ...ls.filter((l) => l.type === 'time' || l.type === 'date')];
+    });
     setSelected([]);
     setTab('layers');
   };
@@ -453,7 +470,7 @@ export function AdminStudio() {
   const openPsd = (file: File) =>
     work('Opening the PSD…', async () => {
       const { readPsdLayers } = await import('@/lib/psd-import');
-      const { layers, skipped } = await readPsdLayers(file);
+      const { layers, skipped, styled } = await readPsdLayers(file);
       if (!layers.length) throw new Error('That PSD has no picture layers.');
       if (layers.length > 40) throw new Error(`That PSD has ${layers.length} layers. Merge some so there are 40 or fewer.`);
       const add: ImageLayer[] = [];
@@ -465,8 +482,9 @@ export function AdminStudio() {
         add.push(imageLayer(newId('img'), l.name.slice(0, 60), name, { x, y, w, h, opacity, visible, blend, locked: covers }));
       }
       replaceArt(add);
+      const styleNote = styled.length ? ` Shadows and other layer styles are not included (${styled.slice(0, 3).join(', ')}).` : '';
       const note = skipped.length ? ` ${skipped.length} could not be used (${skipped.slice(0, 3).join(', ')}): turn them into pictures first.` : '';
-      setMessage({ text: `${add.length} layers added. Tick the ones that change colour each day.${note}`, bad: skipped.length > 0 });
+      setMessage({ text: `${add.length} layers added. Tick the ones that change colour each day.${note}${styleNote}`, bad: skipped.length + styled.length > 0 });
     });
 
   const saveCut = (part: Blob) =>
@@ -516,6 +534,21 @@ export function AdminStudio() {
       setPrevious(normalizeConfig(body.previous));
       setMessage({ text: 'Published. Staff will see it within a minute.' });
     });
+
+  const openEditor = async () => {
+    const before = await loadWork();
+    if (before) setKept(before);
+    else await editPoster();
+  };
+  const editPoster = () =>
+    work('Preparing your design…', async () => {
+      if (!assets || !options) throw new Error('Wait for the poster preview to appear, then try again.');
+      const { posterToPsd } = await import('@/lib/psd-export');
+      const file = await posterToPsd(assets, options);
+      setKept(null);
+      setEditor({ start: { name: 'poster.psd', file, at: Date.now() } });
+    });
+  const closeEditor = useCallback(() => setEditor(null), []);
 
   const signOut = async () => {
     await fetch('/api/admin/login', { method: 'DELETE' }).catch(() => undefined);
@@ -955,6 +988,35 @@ export function AdminStudio() {
                 </ul>
               </Section>
 
+              <Section title="Photocraft" hint="A full picture editor. Use it on a computer. The times are only a preview there; move them here.">
+                {kept ? (
+                  <div className="space-y-3 text-sm">
+                    <p className="text-fd-muted-foreground">
+                      You have unfinished work from {new Date(kept.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={button}
+                        onClick={() => {
+                          setEditor({ start: kept });
+                          setKept(null);
+                        }}
+                      >
+                        Continue it
+                      </button>
+                      <button type="button" className={button} disabled={!!busy || waiting} onClick={editPoster}>
+                        Start from this poster
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" className={button} disabled={!!busy || !hasStore || waiting} onClick={openEditor}>
+                    Open Photocraft
+                  </button>
+                )}
+              </Section>
+
               <Section title="Start a new design" hint="This replaces the pictures and text. Your prayer times stay, ready to drag into place.">
                 <div className="flex flex-wrap gap-2">
                   <FileButton label="Upload new background" accept="image/png,image/jpeg,image/webp" disabled={!!busy || !hasStore} onFiles={([f]) => newBackground(f)} />
@@ -1122,6 +1184,16 @@ export function AdminStudio() {
         </div>
       </div>
 
+      {editor && (
+        <Photocraft
+          start={editor.start}
+          onClose={closeEditor}
+          onSend={(file) => {
+            setEditor(null);
+            openPsd(file);
+          }}
+        />
+      )}
       {cutting && cutImage && <CutOut artwork={cutImage} busy={!!busy} onSave={saveCut} onClose={closeCut} />}
     </div>
   );

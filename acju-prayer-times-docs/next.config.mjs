@@ -14,6 +14,15 @@ const config = {
   turbopack: {
     root: __dirname,
   },
+  async headers() {
+    return [
+      {
+        // PhotoCraft's program files carry a hash in their names, so they never change.
+        source: '/photocraft/app/:file(photocraft-web-.*\\.part-.*)',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ];
+  },
   // This fork has no database, so prayer times come from the original SalahSL public API.
   async rewrites() {
     return {

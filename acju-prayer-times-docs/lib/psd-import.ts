@@ -1,5 +1,6 @@
 import type { Layer as PsdLayer } from 'ag-psd';
 import { POSTER_SIZE } from '@/lib/poster';
+import { GUIDE_NAME } from '@/lib/psd-export';
 import type { Blend } from '@/lib/poster-config';
 
 export interface PsdPicture {
@@ -28,7 +29,7 @@ const BLEND: Record<string, Blend> = {
 };
 
 /** Reads a layered PSD, bottom layer first, fitted to the poster. */
-export async function readPsdLayers(file: File): Promise<{ layers: PsdPicture[]; skipped: string[] }> {
+export async function readPsdLayers(file: File): Promise<{ layers: PsdPicture[]; skipped: string[]; styled: string[] }> {
   const { readPsd } = await import('ag-psd');
   let psd: ReturnType<typeof readPsd>;
   try {
@@ -41,6 +42,7 @@ export async function readPsdLayers(file: File): Promise<{ layers: PsdPicture[];
   const dy = (POSTER_SIZE - psd.height * scale) / 2;
   const layers: PsdPicture[] = [];
   const skipped: string[] = [];
+  const styled: string[] = [];
 
   const visit = (list: PsdLayer[], visible: boolean, opacity: number) => {
     for (const l of list) {
@@ -51,6 +53,8 @@ export async function readPsdLayers(file: File): Promise<{ layers: PsdPicture[];
         continue;
       }
       const name = l.name || 'Layer';
+      if (name === GUIDE_NAME) continue;
+      if (l.effects && !l.effects.disabled && Object.values(l.effects).some((e) => (Array.isArray(e) ? e.some((x) => x?.enabled) : typeof e === 'object' && e?.enabled))) styled.push(name);
       if (!l.canvas || !l.canvas.width || !l.canvas.height) {
         skipped.push(name);
         continue;
@@ -71,7 +75,7 @@ export async function readPsdLayers(file: File): Promise<{ layers: PsdPicture[];
     }
   };
   visit(psd.children ?? [], true, 1);
-  return { layers, skipped };
+  return { layers, skipped, styled };
 }
 
 /** Applies the layer's mask and drops detail finer than the poster can show. */
