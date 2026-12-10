@@ -1,3 +1,4 @@
+import { SiteCredits } from '@/components/SiteCredits';
 import { getApiV1BaseUrl } from '@/lib/prayer-times';
 
 export const dynamic = 'force-dynamic';
@@ -68,6 +69,9 @@ export default async function StatusPage() {
       {/* Footer */}
       <footer className="py-8 text-center text-sm text-fd-muted-foreground">
         &copy; {new Date().getFullYear()} <a href="https://github.com/hasnizihar/" target="_blank" rel="noopener noreferrer" className="hover:text-fd-foreground transition-colors">KR Hasni Zihar</a>. All rights reserved.
+        <div className="mt-3">
+          <SiteCredits />
+        </div>
       </footer>
     </div>
   );

@@ -1,3 +1,4 @@
+import { SiteCredits } from '@/components/SiteCredits';
 import Link from 'next/link';
 
 export const metadata = {
@@ -154,6 +155,9 @@ export default function GuidePage() {
           KR Hasni Zihar
         </a>
         . All rights reserved.
+        <div className="mt-3">
+          <SiteCredits />
+        </div>
       </footer>
     </main>
   );

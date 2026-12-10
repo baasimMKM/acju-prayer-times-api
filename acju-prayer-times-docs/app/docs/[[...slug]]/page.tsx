@@ -1,3 +1,4 @@
+import { SiteCredits } from '@/components/SiteCredits';
 import { getPageImageUrl, getPageMarkdownUrl, source } from '@/lib/source';
 import {
   DocsBody,
@@ -65,6 +66,9 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
             })}
           />
         </DocsBody>
+        <footer className="mt-auto border-t pt-6">
+          <SiteCredits />
+        </footer>
       </DocsPage>
     </>
   );

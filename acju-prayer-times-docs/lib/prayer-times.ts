@@ -117,9 +117,8 @@ export function getApiV1BaseUrl(): string {
   const configured =
     process.env.NEXT_PUBLIC_API_BASE_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : 'https://salahsl.vercel.app');
+    // This fork has no API of its own; the original SalahSL service supplies the data.
+    'https://salahsl.vercel.app';
 
   const trimmed = configured.replace(/\/+$/, '');
   return trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`;
