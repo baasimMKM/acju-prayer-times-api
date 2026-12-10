@@ -152,7 +152,8 @@ export function AdminStudio() {
   const [tab, setTab] = useState<Tab>('design');
   const [date, setDate] = useState('');
   const [previewTheme, setPreviewTheme] = useState<string | null>(null);
-  const [level, setLevel] = useState(true);
+  const [level, setLevel] = useState(false);
+  const [hover, setHover] = useState<Target | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [drawError, setDrawError] = useState<string | null>(null);
@@ -258,7 +259,6 @@ export function AdminStudio() {
       if (kind === 'artwork') {
         // A new picture normally includes its own titles, and its arches are somewhere else.
         patch({ artwork: name, lettering: 'none', colourArea: 'none', patterns: [] });
-        setLevel(false);
         setTab('numbers');
         setMessage({ text: `Design uploaded.${note} Now drag each time to its place on the poster, then publish.` });
       } else {
@@ -364,7 +364,6 @@ export function AdminStudio() {
         ? { slots, format: 'line', digitSize: Math.min(draft.digitSize, Math.round(room * 0.6)) }
         : { slots, digitSize: Math.min(draft.digitSize, Math.round(room * (draft.format === 'line' ? 0.36 : 0.56))) },
     );
-    setLevel(way === 'row');
   };
 
   const uploadFont = async (file: File) => {
@@ -404,6 +403,25 @@ export function AdminStudio() {
       }) ?? null
     );
   };
+  /** The outline shown around whatever the mouse is over, in percent of the poster. */
+  const outline = (target: Target) => {
+    const box = (x: number, top: number, bottom: number, half: number) => ({
+      left: `${(x - half) / 10.8}%`,
+      top: `${top / 10.8}%`,
+      width: `${half / 5.4}%`,
+      height: `${(bottom - top) / 10.8}%`,
+    });
+    if (target === 'date' || target.startsWith('text-')) {
+      const t = target === 'date' ? { ...draft.dateLine, chars: 24 } : draft.texts[Number(target.slice(5))];
+      if (!t) return undefined;
+      const chars = 'chars' in t ? t.chars : t.text.length;
+      return box(t.x, t.y - t.size, t.y + t.size * 0.35, Math.max(40, t.size * chars * 0.3));
+    }
+    const s = draft.slots[target as SlotKey];
+    const size = draft.digitSize;
+    const line = draft.format === 'line';
+    return box(s.x, s.hourY - size * 0.9, (line ? s.hourY : Math.max(s.hourY, s.minuteY)) + size * 0.2, Math.max(40, size * (line ? 1.3 : 0.7)));
+  };
   const onDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const p = toCanvas(e);
     const target = hit(p);
@@ -411,13 +429,17 @@ export function AdminStudio() {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { target, ...p };
+    setHover(target);
+    e.currentTarget.style.cursor = 'grabbing';
     setMessage(null);
   };
   const onMove = (e: PointerEvent<HTMLCanvasElement>) => {
     const p = toCanvas(e);
     const d = drag.current;
     if (!d) {
-      e.currentTarget.style.cursor = hit(p) ? 'grab' : '';
+      const over = hit(p);
+      e.currentTarget.style.cursor = over ? 'grab' : '';
+      if (over !== hover) setHover(over);
       return;
     }
     const dx = Math.round(p.x - d.x);
@@ -504,17 +526,25 @@ export function AdminStudio() {
               aria-label="Poster preview"
               onPointerDown={onDown}
               onPointerMove={onMove}
-              onPointerUp={() => (drag.current = null)}
+              onPointerUp={(e) => {
+                drag.current = null;
+                e.currentTarget.style.cursor = 'grab';
+              }}
+              onPointerLeave={() => !drag.current && setHover(null)}
               onPointerCancel={() => (drag.current = null)}
               style={{ touchAction: tab === 'numbers' ? 'none' : undefined }}
               className={`h-full w-full ${drawError ? 'invisible' : ''}`}
             />
+            {hover && !drawError && (
+              <div aria-hidden className="pointer-events-none absolute rounded border-2 border-dashed border-white mix-blend-difference" style={outline(hover)} />
+            )}
             {drawError && (
               <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-fd-muted-foreground">
                 {drawError}
               </p>
             )}
           </div>
+          <p className="text-sm text-fd-muted-foreground">Drag any time with your mouse to move it.</p>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-fd-muted-foreground">Preview date</span>
             <input
@@ -552,10 +582,10 @@ export function AdminStudio() {
 
           {tab === 'design' && (
             <>
-              <Section title="Poster picture" hint="Square PNG or JPG, best at 1080×1080 or larger, without the prayer times on it.">
+              <Section title="New design background" hint="Upload a square PNG or JPG without the prayer times, 1080×1080 or larger. Then drag the times into place with your mouse.">
                 <div className="flex flex-wrap gap-2">
                   <FileButton
-                    label="Upload new design"
+                    label="Upload new background"
                     accept="image/png,image/jpeg,image/webp"
                     disabled={!!busy || !hasStore}
                     onFile={(f) => uploadPicture(f, 'artwork')}
@@ -567,7 +597,6 @@ export function AdminStudio() {
                     onClick={() => {
                       const keep = { themes: draft.themes, mode: draft.mode, times: draft.times };
                       patch({ ...DEFAULT_CONFIG, ...keep });
-                      setLevel(true);
                     }}
                   >
                     Use original design
