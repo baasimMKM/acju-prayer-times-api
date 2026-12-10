@@ -14,6 +14,17 @@ const config = {
   turbopack: {
     root: __dirname,
   },
+  // This fork has no database, so prayer times come from the original SalahSL public API.
+  async rewrites() {
+    return {
+      fallback: [
+        {
+          source: '/api/v1/:path*',
+          destination: 'https://salahsl.vercel.app/api/v1/:path*',
+        },
+      ],
+    };
+  },
   async redirects() {
     return [
       {
