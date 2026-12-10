@@ -1,19 +1,17 @@
-import { fontUrl, SLOT_KEYS, SLOT_LABELS, type PosterConfig, type SlotKey } from '@/lib/poster-config';
+import {
+  fontUrl,
+  imageUrl,
+  type ImageLayer,
+  type Layer,
+  type PatternLayer,
+  type PosterConfig,
+  type TypeLayer,
+} from '@/lib/poster-config';
 import { POSTER_PATTERNS, POSTER_THEMES, type PosterPattern, type PosterTheme, type ThemeMode } from '@/lib/poster-themes';
 import type { PrayerTimesMap } from '@/lib/prayer-times';
 
 export const POSTER_SIZE = 1080;
 
-/** Sky tint behind each column of digits, fitted to the arches of the built-in design. */
-const SKY: Readonly<Record<SlotKey, { shade: string; depth: number; arch: readonly [number, number] }>> = {
-  fajr: { shade: '12,6,40', depth: 0, arch: [27, 192] },
-  sunrise: { shade: '20,14,40', depth: 0, arch: [0, 0] },
-  dhuhr: { shade: '0,28,84', depth: 0.22, arch: [234, 410] },
-  asr: { shade: '84,36,0', depth: 0.24, arch: [450, 628] },
-  maghrib: { shade: '70,8,0', depth: 0.12, arch: [667, 842] },
-  isha: { shade: '0,6,36', depth: 0, arch: [884, 1049] },
-};
-const DIGIT_FONT = 'PosterDigits';
 const DIGIT_WIDTH_RATIO = 1.246;
 
 function dayNumber(date: string): number {
@@ -77,64 +75,88 @@ export function posterFileName(date: string, theme: PosterTheme): string {
 }
 
 export interface PosterAssets {
-  background: HTMLImageElement;
-  lettering: HTMLImageElement | null;
-  mask: HTMLImageElement;
-  family: string;
+  images: ReadonlyMap<string, HTMLImageElement>;
+  /** Font id to the family name to draw with. */
+  fonts: ReadonlyMap<string, string>;
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Could not load ${src}`));
-    img.src = src;
-  });
-}
-
+const images = new Map<string, Promise<HTMLImageElement>>();
 const fonts = new Map<string, Promise<string>>();
 
-/** Loads a font once and returns the family name to draw with. */
-function loadFont(font: string): Promise<string> {
-  let ready = fonts.get(font);
+function loadImage(file: string): Promise<HTMLImageElement> {
+  let ready = images.get(file);
   if (!ready) {
-    const family = `${DIGIT_FONT}-${font.replace(/[^a-z0-9]/gi, '')}`;
-    ready = new FontFace(family, `url(${fontUrl(font)})`).load().then((face) => {
-      document.fonts.add(face);
-      return family;
+    ready = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`Could not load ${file}`));
+      img.src = imageUrl(file);
     });
-    ready.catch(() => fonts.delete(font));
-    fonts.set(font, ready);
+    ready.catch(() => images.delete(file));
+    images.set(file, ready);
   }
   return ready;
 }
 
-export async function loadPosterAssets(design: Pick<PosterConfig, 'artwork' | 'lettering' | 'font'>): Promise<PosterAssets> {
-  const file = (name: string | null, builtIn: string) => (name ? `/api/poster/file/${name}` : builtIn);
-  const [background, lettering, mask, family] = await Promise.all([
-    loadImage(file(design.artwork, '/poster/background.png')),
-    design.lettering === 'none' ? null : loadImage(file(design.lettering, '/poster/lettering.png')),
-    loadImage('/poster/frame-mask.png'),
-    loadFont(design.font),
-  ]);
-  return { background, lettering, mask, family };
+function loadFont(id: string): Promise<string> {
+  let ready = fonts.get(id);
+  if (!ready) {
+    const family = `Poster-${id.replace(/[^a-z0-9]/gi, '')}`;
+    ready = new FontFace(family, `url(${fontUrl(id)})`).load().then((face) => {
+      document.fonts.add(face);
+      return family;
+    });
+    ready.catch(() => fonts.delete(id));
+    fonts.set(id, ready);
+  }
+  return ready;
 }
 
-function newLayer(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** Names of every file the layers use, for loading and for noticing changes. */
+export function assetNames(layers: readonly Layer[]) {
+  const image = new Set<string>();
+  const font = new Set<string>();
+  for (const l of layers) {
+    if (l.type === 'image') image.add(l.file);
+    else if (l.type !== 'pattern') font.add(l.font);
+  }
+  return { images: [...image].sort(), fonts: [...font].sort() };
+}
+
+/** Loads each picture and font once, however often this is called. */
+export async function loadPosterAssets(layers: readonly Layer[]): Promise<PosterAssets> {
+  const names = assetNames(layers);
+  const [imgs, fams] = await Promise.all([
+    Promise.all(names.images.map(async (n) => [n, await loadImage(n)] as const)),
+    Promise.all(names.fonts.map(async (n) => [n, await loadFont(n)] as const)),
+  ]);
+  return { images: new Map(imgs), fonts: new Map(fams) };
+}
+
+function newLayer(width = POSTER_SIZE, height = POSTER_SIZE): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = POSTER_SIZE;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('This browser cannot draw the poster.');
   return [canvas, ctx];
 }
 
-/** Red channel of the mask: 255 where the artwork may be recoloured. */
-function readMask(mask: HTMLImageElement, area: PosterConfig['colourArea']): Uint8ClampedArray {
-  if (area !== 'frame') return new Uint8ClampedArray(POSTER_SIZE * POSTER_SIZE * 4).fill(area === 'all' ? 255 : 0);
-  const [, ctx] = newLayer();
-  ctx.drawImage(mask, 0, 0, POSTER_SIZE, POSTER_SIZE);
-  return ctx.getImageData(0, 0, POSTER_SIZE, POSTER_SIZE).data;
+/** Keeps the most recent few results, so dragging a layer does not repeat slow work. */
+class Recent<T> {
+  private items = new Map<string, T>();
+  constructor(private limit: number) {}
+  get(key: string, make: () => T): T {
+    const found = this.items.get(key);
+    const value = found ?? make();
+    this.items.delete(key);
+    this.items.set(key, value);
+    if (this.items.size > this.limit) this.items.delete(this.items.keys().next().value as string);
+    return value;
+  }
 }
+const recoloured = new Recent<HTMLCanvasElement>(16);
+const patterns = new Recent<HTMLCanvasElement>(4);
 
 function hueToRgb(hue: number): [number, number, number] {
   const f = (n: number) => {
@@ -146,31 +168,37 @@ function hueToRgb(hue: number): [number, number, number] {
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
-/** Recolours the stonework, keeping its light and shade. The five skies stay as designed. */
-function recolour(ctx: CanvasRenderingContext2D, mask: Uint8ClampedArray, theme: PosterTheme) {
-  if (theme.hue === null) return;
-  const image = ctx.getImageData(0, 0, POSTER_SIZE, POSTER_SIZE);
-  const px = image.data;
-  const [hr, hg, hb] = hueToRgb(theme.hue);
-  const hueLuma = luma(hr, hg, hb);
-  for (let i = 0; i < px.length; i += 4) {
-    const m = mask[i] / 255;
-    if (m === 0) continue;
-    const r = px[i];
-    const g = px[i + 1];
-    const b = px[i + 2];
-    const y = luma(r, g, b);
-    const max = Math.max(r, g, b);
-    let chroma = (max - Math.min(r, g, b)) * theme.saturation;
-    // Stay inside 0..255 without shifting the hue.
+/** The picture in the day's colour, keeping its own light and shade. */
+function dailyPicture(image: HTMLImageElement, layer: ImageLayer, theme: PosterTheme): CanvasImageSource {
+  const hue = theme.hue;
+  if (!layer.daily || hue === null) return image;
+  const { tint } = layer;
+  return recoloured.get(`${layer.file}|${hue}|${theme.saturation}|${tint}`, () => {
+    const [canvas, ctx] = newLayer(image.naturalWidth, image.naturalHeight);
+    ctx.drawImage(image, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = data.data;
+    const [hr, hg, hb] = hueToRgb(hue);
+    const hueLuma = luma(hr, hg, hb);
     const up = 1 - hueLuma;
-    if (chroma * up > 255 - y) chroma = (255 - y) / up;
-    if (chroma * hueLuma > y) chroma = y / hueLuma;
-    px[i] = r + (y + chroma * (hr - hueLuma) - r) * m;
-    px[i + 1] = g + (y + chroma * (hg - hueLuma) - g) * m;
-    px[i + 2] = b + (y + chroma * (hb - hueLuma) - b) * m;
-  }
-  ctx.putImageData(image, 0, 0);
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] === 0) continue;
+      const r = px[i];
+      const g = px[i + 1];
+      const b = px[i + 2];
+      const y = luma(r, g, b);
+      let chroma = (Math.max(r, g, b) - Math.min(r, g, b)) * theme.saturation;
+      if (tint > 0) chroma = Math.max(chroma, tint * theme.saturation * Math.min(y, 255 - y) * 1.6);
+      // Stay inside 0..255 without shifting the hue.
+      if (chroma * up > 255 - y) chroma = (255 - y) / up;
+      if (chroma * hueLuma > y) chroma = y / hueLuma;
+      px[i] = y + chroma * (hr - hueLuma);
+      px[i + 1] = y + chroma * (hg - hueLuma);
+      px[i + 2] = y + chroma * (hb - hueLuma);
+    }
+    ctx.putImageData(data, 0, 0);
+    return canvas;
+  });
 }
 
 function starPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, points: number, inner: number) {
@@ -215,51 +243,101 @@ function tracePattern(ctx: CanvasRenderingContext2D, id: PosterPattern['id'], ce
   }
 }
 
-/** Fine geometric line work on the wall above the arches and on the floor. */
-function drawPattern(
-  ctx: CanvasRenderingContext2D,
-  mask: Uint8ClampedArray,
-  pattern: PosterPattern,
-  theme: PosterTheme,
-  date: string,
-  power: number,
-) {
-  if (pattern.id === 'none' || power === 0) return;
-  const rand = seededRandom(dayNumber(date) * 31);
-  const [layer, lctx] = newLayer();
-  lctx.strokeStyle = theme.hue === null ? '#ffc26b' : theme.swatch;
-  lctx.lineWidth = 1.5;
-  lctx.beginPath();
-  tracePattern(lctx, pattern.id, 54 + Math.round(rand() * 4) * 9);
-  lctx.stroke();
-
-  const image = lctx.getImageData(0, 0, POSTER_SIZE, POSTER_SIZE);
-  const px = image.data;
-  for (let y = 0; y < POSTER_SIZE; y++) {
-    // Strong at the top, fading out before the columns; back again on the floor.
-    const wall = Math.min(1, Math.max(0, (300 - y) / 90));
-    const floor = Math.min(1, Math.max(0, (y - 815) / 60));
-    const strength = Math.min(1, (wall * 0.42 + floor * 0.3) * power);
-    for (let x = 0; x < POSTER_SIZE; x++) {
-      const i = (y * POSTER_SIZE + x) * 4;
-      px[i + 3] *= strength * (mask[i] / 255);
+/** Fine geometric line work, optionally kept inside one picture layer. */
+function drawPattern(ctx: CanvasRenderingContext2D, layer: PatternLayer, assets: PosterAssets, options: PosterOptions) {
+  const { pattern, theme, date } = options;
+  if (pattern.id === 'none') return;
+  const stroke = !layer.daily || theme.hue === null ? '#ffc26b' : theme.swatch;
+  const clip = options.config.layers.find((l): l is ImageLayer => l.id === layer.clip && l.type === 'image');
+  const clipImage = clip && assets.images.get(clip.file);
+  const shape = clip ? `${clip.file},${clip.x},${clip.y},${clip.w},${clip.h}` : '';
+  const key = `${pattern.id}|${stroke}|${date}|${shape}|${layer.bands}`;
+  const art = patterns.get(key, () => {
+    const rand = seededRandom(dayNumber(date) * 31);
+    const [canvas, lctx] = newLayer();
+    lctx.strokeStyle = stroke;
+    lctx.lineWidth = 1.5;
+    lctx.beginPath();
+    tracePattern(lctx, pattern.id, 54 + Math.round(rand() * 4) * 9);
+    lctx.stroke();
+    if (clip && clipImage) {
+      lctx.globalCompositeOperation = 'destination-in';
+      lctx.drawImage(clipImage, clip.x, clip.y, clip.w, clip.h);
     }
-  }
-  lctx.putImageData(image, 0, 0);
-  ctx.drawImage(layer, 0, 0);
+    const data = lctx.getImageData(0, 0, POSTER_SIZE, POSTER_SIZE);
+    const px = data.data;
+    for (let y = 0; y < POSTER_SIZE; y++) {
+      // Strong at the top, fading out before the columns; back again on the floor.
+      const wall = Math.min(1, Math.max(0, (300 - y) / 90));
+      const floor = Math.min(1, Math.max(0, (y - 815) / 60));
+      const strength = layer.bands ? wall * 0.42 + floor * 0.3 : 0.4;
+      for (let x = 0; x < POSTER_SIZE; x++) px[(y * POSTER_SIZE + x) * 4 + 3] *= strength;
+    }
+    lctx.putImageData(data, 0, 0);
+    return canvas;
+  });
+  ctx.drawImage(art, 0, 0);
 }
 
-/** Darkens the sky behind one column of digits, inside its arch, fading out above and below. */
-function drawShade(ctx: CanvasRenderingContext2D, [left, right]: readonly [number, number], shade: string, depth: number) {
-  const top = 365;
-  const bottom = 680;
-  const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, `rgba(${shade},0)`);
-  gradient.addColorStop(0.25, `rgba(${shade},${depth})`);
-  gradient.addColorStop(0.75, `rgba(${shade},${depth})`);
-  gradient.addColorStop(1, `rgba(${shade},0)`);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(left, top, right - left, bottom - top);
+const dateLabel = (date: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+
+/** What a writing layer says, one entry per line. Null when its prayer time is missing. */
+function wording(layer: TypeLayer, date: string, times: PrayerTimesMap): string[] | null {
+  if (layer.type === 'text') return [layer.text];
+  if (layer.type === 'date') return [dateLabel(date)];
+  const time = toPosterTime(times[layer.prayer]);
+  if (!time) return null;
+  if (layer.format === 'stacked') return time;
+  const suffix = layer.ampm ? (Number(times[layer.prayer].slice(0, 2)) >= 12 ? ' pm' : ' am') : '';
+  return [time.join(':') + suffix];
+}
+
+const stackedWidth = (layer: TypeLayer) =>
+  layer.type === 'time' && layer.format === 'stacked' ? layer.size * DIGIT_WIDTH_RATIO : POSTER_SIZE * 2;
+
+function drawType(ctx: CanvasRenderingContext2D, layer: TypeLayer, assets: PosterAssets, options: PosterOptions) {
+  const lines = wording(layer, options.date, options.times);
+  if (!lines) throw new Error(`The ${layer.prayer} time is missing for this date.`);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `${layer.size}px ${assets.fonts.get(layer.font) ?? 'serif'}`;
+  ctx.fillStyle = layer.daily ? options.theme.swatch : layer.color;
+  if (layer.shadow > 0) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(layer.shadowColor.slice(i, i + 2), 16));
+    ctx.shadowColor = `rgba(${r},${g},${b},${layer.shadow})`;
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 1;
+  }
+  lines.forEach((text, i) => ctx.fillText(text, layer.x, layer.y + i * layer.gap, stackedWidth(layer)));
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+let ruler: CanvasRenderingContext2D | null = null;
+
+/** The rectangle a layer covers, for selecting and outlining it. */
+export function layerBox(layer: Layer, assets: PosterAssets, date: string, times: PrayerTimesMap): Box {
+  if (layer.type === 'image') return { x: layer.x, y: layer.y, w: layer.w, h: layer.h };
+  if (layer.type === 'pattern') return { x: 0, y: 0, w: POSTER_SIZE, h: POSTER_SIZE };
+  ruler ??= newLayer(1, 1)[1];
+  ruler.font = `${layer.size}px ${assets.fonts.get(layer.font) ?? 'serif'}`;
+  const measure = ruler;
+  const lines = wording(layer, date, times) ?? ['00:00'];
+  const w = Math.max(24, Math.min(stackedWidth(layer), ...[Math.max(...lines.map((t) => measure.measureText(t).width))]));
+  const top = layer.y - layer.size * 0.82;
+  return { x: layer.x - w / 2, y: top, w, h: layer.size * 1.02 + (lines.length - 1) * layer.gap };
 }
 
 export interface PosterOptions {
@@ -271,71 +349,26 @@ export interface PosterOptions {
 }
 
 export function renderPoster(canvas: HTMLCanvasElement, assets: PosterAssets, options: PosterOptions) {
-  const { config } = options;
-  // Check every time first, so a poster can never go out with one missing.
-  const slots = SLOT_KEYS.filter((key) => config.slots[key].show).map((key) => {
-    const time = toPosterTime(options.times[key]);
-    if (!time) throw new Error(`The ${key} time is missing for this date.`);
-    return { ...config.slots[key], ...SKY[key], key, time };
-  });
-
-  canvas.width = canvas.height = POSTER_SIZE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('This browser cannot draw the poster.');
-
-  const mask = readMask(assets.mask, config.colourArea);
-  ctx.drawImage(assets.background, 0, 0, POSTER_SIZE, POSTER_SIZE);
-  if (config.colourArea !== 'none') recolour(ctx, mask, options.theme);
-  // With recolouring off, patterns still show; they just are not limited to the stonework.
-  const patternMask = config.colourArea === 'none' ? readMask(assets.mask, 'all') : mask;
-  drawPattern(ctx, patternMask, options.pattern, options.theme, options.date, config.patternStrength);
-  if (assets.lettering) ctx.drawImage(assets.lettering, 0, 0, POSTER_SIZE, POSTER_SIZE);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const maxWidth = config.digitSize * DIGIT_WIDTH_RATIO;
-  for (const slot of slots) {
-    const depth = Math.min(0.9, slot.depth * config.skyShade);
-    if (depth > 0 && !config.artwork) drawShade(ctx, slot.arch, slot.shade, depth);
-    ctx.fillStyle = slot.color;
-    // One light shadow, just enough to lift the digits off bright clouds.
-    ctx.shadowColor = `rgba(${slot.shade},${config.shadow})`;
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 1;
-    ctx.font = `${config.digitSize}px ${assets.family}`;
-    if (config.format === 'line') {
-      const pm = Number(options.times[slot.key].slice(0, 2)) >= 12;
-      ctx.fillText(slot.time.join(':') + (config.ampm ? (pm ? ' pm' : ' am') : ''), slot.x, slot.hourY);
-    } else {
-      ctx.fillText(slot.time[0], slot.x, slot.hourY, maxWidth);
-      ctx.fillText(slot.time[1], slot.x, slot.minuteY, maxWidth);
-    }
-    if (config.names.show) {
-      ctx.font = `${config.names.size}px ${assets.family}`;
-      ctx.fillStyle = config.names.color;
-      ctx.fillText(SLOT_LABELS[slot.key], slot.x, slot.hourY - config.digitSize * 0.75 - config.names.gap);
-    }
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
+  // Drawn aside first, so a poster with a missing time never reaches the screen.
+  const [sheet, ctx] = newLayer();
+  ctx.imageSmoothingQuality = 'high';
+  for (const layer of options.config.layers) {
+    if (!layer.visible || layer.opacity === 0) continue;
+    ctx.save();
+    ctx.globalAlpha = layer.opacity;
+    if (layer.type === 'image') {
+      const image = assets.images.get(layer.file);
+      if (image) {
+        ctx.globalCompositeOperation = layer.blend;
+        ctx.drawImage(dailyPicture(image, layer, options.theme), layer.x, layer.y, layer.w, layer.h);
+      }
+    } else if (layer.type === 'pattern') drawPattern(ctx, layer, assets, options);
+    else drawType(ctx, layer, assets, options);
+    ctx.restore();
   }
-
-  const line = config.dateLine;
-  if (line.show) {
-    ctx.font = `${line.size}px ${assets.family}`;
-    ctx.fillStyle = line.color;
-    const label = new Intl.DateTimeFormat('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(`${options.date}T00:00:00Z`));
-    ctx.fillText(label, line.x, line.y, 1000);
-  }
-  for (const t of config.texts) {
-    ctx.font = `${t.size}px ${assets.family}`;
-    ctx.fillStyle = t.color;
-    ctx.fillText(t.text, t.x, t.y);
-  }
+  if (canvas.width !== POSTER_SIZE) canvas.width = canvas.height = POSTER_SIZE;
+  const out = canvas.getContext('2d');
+  if (!out) throw new Error('This browser cannot draw the poster.');
+  out.clearRect(0, 0, POSTER_SIZE, POSTER_SIZE);
+  out.drawImage(sheet, 0, 0);
 }

@@ -55,7 +55,7 @@ export function PosterStudio() {
       .then(async (res) => {
         if (!res.ok) throw new Error('config');
         const next = normalizeConfig(await res.json());
-        const loaded = await loadPosterAssets(next);
+        const loaded = await loadPosterAssets(next.layers);
         setConfig(next);
         setAssets(loaded);
       })
@@ -218,6 +218,7 @@ export function PosterStudio() {
           </div>
         </section>
 
+        {active.layers.some((l) => l.type === 'pattern' && l.visible) && (
         <section className="space-y-2">
           <h2 className="text-sm font-medium">Pattern</h2>
           <div className="flex flex-wrap gap-2">
@@ -231,6 +232,7 @@ export function PosterStudio() {
             ))}
           </div>
         </section>
+        )}
       </div>
     </div>
   );
