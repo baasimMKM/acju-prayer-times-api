@@ -5,23 +5,20 @@ import { Download } from 'lucide-react';
 import {
   loadPosterAssets,
   patternForDate,
-  POSTER_PATTERNS,
   POSTER_SIZE,
-  POSTER_THEMES,
   posterFileName,
   renderPoster,
   themeForDate,
   type PosterAssets,
-  type ThemeMode,
 } from '@/lib/poster';
+import { POSTER_PATTERNS, type ThemeMode } from '@/lib/poster-themes';
+import { DEFAULT_CONFIG, normalizeConfig, timesUrl, type PosterConfig } from '@/lib/poster-config';
 import {
   formatLongDate,
   getColomboNow,
   getTomorrowDateStr,
   type PrayerTimesMap,
 } from '@/lib/prayer-times';
-
-const MODE_KEY = 'salahsl.posterThemeMode';
 
 function Choice({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -45,7 +42,8 @@ export function PosterStudio() {
   const [assets, setAssets] = useState<PosterAssets | null>(null);
   const [date, setDate] = useState('');
   const [times, setTimes] = useState<{ date: string; map: PrayerTimesMap } | null>(null);
-  const [mode, setMode] = useState<ThemeMode>('sequence');
+  const [config, setConfig] = useState<PosterConfig | null>(null);
+  const [chosenMode, setChosenMode] = useState<ThemeMode | null>(null);
   const [themeId, setThemeId] = useState<string | null>(null);
   const [patternId, setPatternId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,21 +51,24 @@ export function PosterStudio() {
 
   useEffect(() => {
     setDate(getColomboNow().dateStr);
-    try {
-      if (window.localStorage.getItem(MODE_KEY) === 'random') setMode('random');
-    } catch {}
-    loadPosterAssets()
-      .then(setAssets)
+    fetch('/api/poster/config')
+      .then(async (res) => {
+        if (!res.ok) throw new Error('config');
+        const next = normalizeConfig(await res.json());
+        const loaded = await loadPosterAssets(next);
+        setConfig(next);
+        setAssets(loaded);
+      })
       .catch(() => setError('The poster design could not be loaded. Reload the page to try again.'));
   }, []);
 
   useEffect(() => {
-    if (!date) return;
+    if (!date || !config) return;
     const controller = new AbortController();
     setTimes(null);
     setReady(false);
     setError(null);
-    fetch(`/poster/times/${date.slice(0, 4)}.json`, { signal: controller.signal })
+    fetch(timesUrl(config, date.slice(0, 4)), { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok && res.status !== 404) throw new Error('Prayer times could not be loaded. Try again in a minute.');
         const year = res.ok ? ((await res.json()) as Record<string, PrayerTimesMap>) : {};
@@ -84,30 +85,30 @@ export function PosterStudio() {
         );
       });
     return () => controller.abort();
-  }, [date]);
+  }, [date, config]);
 
-  const theme = date ? (POSTER_THEMES.find((t) => t.id === themeId) ?? themeForDate(date, mode)) : POSTER_THEMES[0];
+  const active = config ?? DEFAULT_CONFIG;
+  const mode = chosenMode ?? active.mode;
+  const themes = active.themes.filter((t) => t.enabled);
+  const theme = date ? (themes.find((t) => t.id === themeId) ?? themeForDate(date, mode, themes)) : themes[0];
   const pattern = date
-    ? (POSTER_PATTERNS.find((p) => p.id === patternId) ?? patternForDate(date))
+    ? (POSTER_PATTERNS.find((p) => p.id === patternId) ?? patternForDate(date, active.patterns))
     : POSTER_PATTERNS[0];
 
   useEffect(() => {
-    if (!assets || !times || times.date !== date || !canvasRef.current) return;
+    if (!assets || !config || !times || times.date !== date || !canvasRef.current) return;
     try {
-      renderPoster(canvasRef.current, assets, { date, times: times.map, theme, pattern });
+      renderPoster(canvasRef.current, assets, { date, times: times.map, theme, pattern, config });
       setReady(true);
     } catch (err) {
       setReady(false);
       setError(err instanceof Error ? err.message : 'The poster could not be drawn.');
     }
-  }, [assets, times, date, theme, pattern]);
+  }, [assets, config, times, date, theme, pattern]);
 
   const changeMode = (next: ThemeMode) => {
-    setMode(next);
+    setChosenMode(next);
     setThemeId(null);
-    try {
-      window.localStorage.setItem(MODE_KEY, next);
-    } catch {}
   };
 
   const download = () => {
@@ -200,7 +201,7 @@ export function PosterStudio() {
             </Choice>
           </div>
           <div className="flex flex-wrap gap-2 pt-1">
-            {POSTER_THEMES.map((t) => (
+            {themes.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -223,7 +224,7 @@ export function PosterStudio() {
             <Choice active={!patternId} onClick={() => setPatternId(null)}>
               Automatic
             </Choice>
-            {POSTER_PATTERNS.map((p) => (
+            {POSTER_PATTERNS.filter((p) => p.id === 'none' || active.patterns.includes(p.id)).map((p) => (
               <Choice key={p.id} active={patternId === p.id} onClick={() => setPatternId(p.id)}>
                 {p.name}
               </Choice>

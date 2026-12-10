@@ -14,3 +14,9 @@ To add a new year, add its file in `times/`, for example `times/2027.json`.
 
 To change the design, replace the files and keep the same names and sizes.
 If the arches move, update `frame-mask.png` and `TIME_SLOTS` in `lib/poster.ts`.
+
+## Admin page
+
+`/admin` changes the design, numbers, colours and prayer times without editing these files.
+It needs two things on Vercel: a Blob store connected to the project, and an `ADMIN_PASSWORD` setting of at least 10 characters.
+If the Blob store was created as public, also set `POSTER_BLOB_ACCESS` to `public`.
