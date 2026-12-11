@@ -27,9 +27,11 @@ interface PosterCanvasProps {
   onSelect: (ids: string[]) => void;
   /** Called while dragging, with the layers as they were when the drag began. */
   onDrag: (layers: Layer[], first: boolean) => void;
+  /** Shows a loading sign while new pictures arrive. The last drawing stays, dimmed. */
+  loading?: string | null;
 }
 
-export function PosterCanvas({ assets, options, selected, onSelect, onDrag }: PosterCanvasProps) {
+export function PosterCanvas({ assets, options, selected, onSelect, onDrag, loading }: PosterCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -131,7 +133,10 @@ export function PosterCanvas({ assets, options, selected, onSelect, onDrag }: Po
       const f = Math.max(0.05, Math.hypot(p.x - d.scale.cx, p.y - d.scale.cy) / d.scale.from);
       const { cx, cy } = d.scale;
       d.moved = true;
-      onDrag(d.layers.map((l) => (d.ids.includes(l.id) ? scaled(l, f, cx, cy) : l)), first);
+      onDrag(
+        d.layers.map((l) => (d.ids.includes(l.id) ? scaled(l, f, cx, cy) : l)),
+        first,
+      );
       return;
     }
     let dx = p.x - d.start.x;
@@ -168,7 +173,10 @@ export function PosterCanvas({ assets, options, selected, onSelect, onDrag }: Po
       }
     }
     setGuides(lines);
-    onDrag(d.layers.map((l) => (d.ids.includes(l.id) ? moved(l, dx, dy) : l)), first);
+    onDrag(
+      d.layers.map((l) => (d.ids.includes(l.id) ? moved(l, dx, dy) : l)),
+      first,
+    );
   };
   const onUp = () => {
     drag.current = null;
@@ -194,13 +202,26 @@ export function PosterCanvas({ assets, options, selected, onSelect, onDrag }: Po
       onPointerCancel={onUp}
       onPointerLeave={() => setHover(null)}
     >
-      <canvas ref={canvas} width={POSTER_SIZE} height={POSTER_SIZE} role="img" aria-label="Poster preview" className={`h-full w-full ${error || !options ? 'invisible' : ''}`} />
-      {(error || !options) && (
+      <canvas
+        ref={canvas}
+        width={POSTER_SIZE}
+        height={POSTER_SIZE}
+        role="img"
+        aria-label="Poster preview"
+        className={`h-full w-full transition-opacity ${loading ? 'opacity-40' : ''} ${!loading && (error || !options) ? 'invisible' : ''}`}
+      />
+      {loading && (
+        <p role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-center text-sm font-medium text-white">
+          <span aria-hidden className="size-8 animate-spin rounded-full border-4 border-white/30 border-t-white" />
+          <span className="rounded-md bg-black/60 px-3 py-1">{loading}</span>
+        </p>
+      )}
+      {!loading && (error || !options) && (
         <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-fd-muted-foreground">
           {error ?? 'There are no prayer times for this date.'}
         </p>
       )}
-      {options && !error && (
+      {options && !error && !loading && (
         <>
           {hover && !selected.includes(hover) && boxes.get(hover) && (
             <div aria-hidden className="pointer-events-none absolute border border-dashed border-sky-300" style={style(boxes.get(hover) as Box)} />

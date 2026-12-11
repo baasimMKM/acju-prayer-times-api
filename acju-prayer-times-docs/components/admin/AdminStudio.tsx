@@ -373,6 +373,8 @@ export function AdminStudio() {
         : null,
     [date, dayTimes, theme, draft],
   );
+  const neededNames = assetNames(draft.layers);
+  const assetsReady = Boolean(assets) && neededNames.images.every((n) => assets?.images.has(n)) && neededNames.fonts.every((n) => assets?.fonts.has(n));
   const waiting = !assets || !year || year.key !== yearUrl;
 
   const chosen = draft.layers.filter((l) => selected.includes(l.id));
@@ -553,6 +555,8 @@ export function AdminStudio() {
         }),
       );
     }
+    setBusy('Loading the new design…');
+    await loadPosterAssets(add);
     replaceArt(add);
     setMessage({
       text: finished
@@ -839,6 +843,7 @@ export function AdminStudio() {
             <PosterCanvas
               assets={assets}
               options={waiting ? null : options}
+              loading={busy || (assets && !assetsReady) ? (busy ?? 'Loading the new design…') : !assets || (date && year?.key !== yearUrl) ? 'Loading…' : null}
               selected={selected}
               onSelect={(s) => {
                 setSelected(s);
