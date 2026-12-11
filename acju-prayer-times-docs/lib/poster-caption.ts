@@ -2,30 +2,31 @@
 const SLOT_KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
 
 /** What staff copy with the poster. Words in curly brackets are filled in for the day. */
-export const DEFAULT_CAPTION = `🕌 DAILY SALAH TIMINGS
-Majlis-Ul-Islam — University of Moratuwa
+export const DEFAULT_CAPTION = `🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔𝗛 & 𝗖𝗔𝗠𝗣𝗨𝗦 𝗜𝗤𝗔𝗠𝗔𝗛
 
-📅 {weekday}, {date}
+🗓️ {weekday}, {date}
 🌙 {hijri}
 
-\`\`\`
-PRAYER       TIME
-──────────────────────
-Fajr         {fajr}
-Sunrise      {sunrise}
-Dhuhr        {dhuhr}
-Asr          {asr}
-Maghrib      {maghrib}
-Isha         {isha}
-\`\`\`
+☀️ 𝗦𝘂𝗻𝗿𝗶𝘀𝗲 — {sunrise}
 
-📍 PRAYER VENUES
-Campus Prayer Room
-Architecture Faculty premises (between Exam Halls 1 & 2)
+𝗣𝗥𝗔𝗬𝗘𝗥           𝗔𝗗𝗛𝗔𝗡
+🔰𝗙𝗮𝗷𝗿             {fajr}
+🔰𝗗𝗵𝘂𝗵𝗿       {dhuhr}
+🔰𝗔𝘀𝗿               {asr}
+🔰𝗠𝗮𝗴𝗵𝗿𝗶𝗯    {maghrib}
+🔰𝗜𝘀𝗵𝗮             {isha}
 
-Nearby Masjids
-• Deeniya Jummah Mosque (4.1 km)
-• Ratmalana Jummah Masjid (4.8 km)`;
+📍𝗣𝗥𝗔𝗬𝗘𝗥 𝗩𝗘𝗡𝗨𝗘𝗦
+
+🕌 𝗖𝗮𝗺𝗽𝘂𝘀 𝗣𝗿𝗮𝘆𝗲𝗿 𝗥𝗼𝗼𝗺
+Architecture Faculty premises, between Exam Halls 1 & 2
+
+🕌 𝗡𝗲𝗮𝗿𝗯𝘆 𝗠𝗼𝘀𝗾𝘂𝗲𝘀
+● Deeniya Jummah Mosque (4.1 km)
+● Ratmalana Jummah Masjid (4.8 km)
+
+𝗠𝗔𝗝𝗟𝗜𝗦-𝗨𝗟-𝗜𝗦𝗟𝗔𝗠
+— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`;
 
 export const CAPTION_WORDS = ['weekday', 'date', 'hijri', ...SLOT_KEYS] as const;
 
@@ -37,12 +38,12 @@ export interface CaptionConfig {
 
 export const DEFAULT_CAPTION_CONFIG: CaptionConfig = { template: DEFAULT_CAPTION, hijriOffset: 0 };
 
-/** 15:27 → 03:27 PM */
+/** 15:27 → 3:27 PM */
 export function captionTime(time: string | undefined): string {
   const m = /^(\d{1,2}):(\d{2})/.exec(time ?? '');
   if (!m) return '--:--';
   const h = Number(m[1]);
-  return `${String(h % 12 || 12).padStart(2, '0')}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 /** 2026-12-11 → 2 Rajab 1448 AH, by the Umm al-Qura calendar, moved by offset days. */
