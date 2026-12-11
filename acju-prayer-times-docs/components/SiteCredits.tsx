@@ -3,7 +3,7 @@ const linkClass = 'text-fd-foreground hover:underline';
 export function SiteCredits() {
   return (
     <p className="text-center text-xs text-fd-muted-foreground">
-      Daily poster by{' '}
+      Daily Poster Portal by{' '}
       <a href="https://github.com/baasimMKM" target="_blank" rel="noopener noreferrer" className={linkClass}>
         baasimMKM
       </a>
