@@ -7,7 +7,7 @@ export function SiteCredits() {
       <a href="https://github.com/baasimMKM" target="_blank" rel="noopener noreferrer" className={linkClass}>
         baasimMKM
       </a>
-      {' · '}Original app by{' '}
+      {', based on the original app by '}
       <a href="https://github.com/hasnizihar" target="_blank" rel="noopener noreferrer" className={linkClass}>
         KR Hasni Zihar
       </a>
