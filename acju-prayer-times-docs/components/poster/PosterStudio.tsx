@@ -74,7 +74,7 @@ export function PosterStudio() {
   const mode = chosenMode ?? active.mode;
   const themes = active.themes.filter((t) => t.enabled);
   const theme = date ? (themes.find((t) => t.id === themeId) ?? themeForDate(date, mode, themes)) : themes[0];
-  const pattern = date ? (POSTER_PATTERNS.find((p) => p.id === patternId) ?? patternForDate(date, active.patterns)) : POSTER_PATTERNS[0];
+  const pattern = date ? (POSTER_PATTERNS.find((p) => p.id === patternId) ?? patternForDate(date, active.patterns, mode)) : POSTER_PATTERNS[0];
 
   useEffect(() => {
     if (!assets || !config || !times || times.date !== date || !canvasRef.current) return;

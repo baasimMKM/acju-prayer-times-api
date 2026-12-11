@@ -34,15 +34,18 @@ function seededRandom(seed: number): () => number {
  * appears once per round and no colour repeats two days running.
  */
 export function themeForDate(date: string, mode: ThemeMode, themes: readonly PosterTheme[] = POSTER_THEMES): PosterTheme {
-  const day = dayNumber(date);
-  const n = themes.length;
+  return themes[pickForDay(dayNumber(date), themes.length, mode, 7919)];
+}
+
+/** Which of n choices a day gets: in turn, or shuffled in rounds with no repeat two days running. */
+function pickForDay(day: number, n: number, mode: ThemeMode, seed: number): number {
   const index = day % n;
-  // With one or two colours there is nothing to shuffle.
-  if (mode === 'sequence' || n < 3) return themes[index];
+  // With one or two choices there is nothing to shuffle.
+  if (mode === 'sequence' || n < 3) return index;
 
   const shuffled = (round: number) => {
-    const order = themes.map((_, i) => i);
-    const rand = seededRandom(round * 7919);
+    const order = Array.from({ length: n }, (_, i) => i);
+    const rand = seededRandom(round * seed);
     for (let i = n - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
       [order[i], order[j]] = [order[j], order[i]];
@@ -53,12 +56,13 @@ export function themeForDate(date: string, mode: ThemeMode, themes: readonly Pos
   const order = shuffled(round);
   // Swap the first two on a clash, but never touch the round's last entry.
   if (order[0] === shuffled(round - 1)[n - 1]) [order[0], order[1]] = [order[1], order[0]];
-  return themes[order[index]];
+  return order[index];
 }
 
-export function patternForDate(date: string, allowed: readonly string[]): PosterPattern {
+/** The day's pattern, following the same mode as the colours. */
+export function patternForDate(date: string, allowed: readonly string[], mode: ThemeMode = 'sequence'): PosterPattern {
   const real = POSTER_PATTERNS.slice(1).filter((p) => allowed.includes(p.id));
-  return real.length ? real[dayNumber(date) % real.length] : POSTER_PATTERNS[0];
+  return real.length ? real[pickForDay(dayNumber(date), real.length, mode, 6151)] : POSTER_PATTERNS[0];
 }
 
 /** "15:27" becomes ["03", "27"], matching the design. Returns null for bad data. */

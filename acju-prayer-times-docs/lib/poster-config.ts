@@ -92,6 +92,8 @@ export interface PosterConfig {
   /** Bottom layer first. */
   layers: Layer[];
   mode: ThemeMode;
+  /** Set once an admin picks the mode; until then it is random. */
+  modeChosen?: true;
   themes: ThemeConfig[];
   /** Patterns that take turns. */
   patterns: string[];
@@ -164,7 +166,7 @@ const DEFAULT_LAYERS: Layer[] = [
 export const DEFAULT_CONFIG: PosterConfig = {
   version: 2,
   layers: DEFAULT_LAYERS,
-  mode: 'sequence',
+  mode: 'random',
   themes: POSTER_THEMES.map((t) => ({ ...t, enabled: true })),
   patterns: POSTER_PATTERNS.slice(1).map((p) => p.id),
   times: {},
@@ -356,7 +358,8 @@ export function normalizeConfig(input: unknown): PosterConfig {
   return {
     version: 2,
     layers,
-    mode: c.mode === 'random' ? 'random' : 'sequence',
+    mode: c.modeChosen === true && c.mode === 'sequence' ? 'sequence' : 'random',
+    ...(c.modeChosen === true ? { modeChosen: true as const } : {}),
     themes: safeThemes,
     patterns: Array.isArray(c.patterns)
       ? POSTER_PATTERNS.slice(1)

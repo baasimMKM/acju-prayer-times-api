@@ -370,7 +370,7 @@ export function AdminStudio() {
             date,
             times: dayTimes,
             theme,
-            pattern: patternForDate(date, draft.patterns),
+            pattern: patternForDate(date, draft.patterns, draft.mode),
             config: draft,
           }
         : null,
@@ -1355,7 +1355,7 @@ export function AdminStudio() {
                     ] as const
                   ).map(([id, label]) => (
                     <label key={id} className="flex items-center gap-2">
-                      <input type="radio" name="mode" className="accent-emerald-500" checked={draft.mode === id} onChange={() => patch({ mode: id })} />
+                      <input type="radio" name="mode" className="accent-emerald-500" checked={draft.mode === id} onChange={() => patch({ mode: id, modeChosen: true })} />
                       {label}
                     </label>
                   ))}
