@@ -45,13 +45,18 @@ async function pictureData(file: string): Promise<{ data: string; w: number; h: 
   return { data: canvas.toDataURL('image/png'), w: img.naturalWidth, h: img.naturalHeight };
 }
 
-/** The poster's pictures and text as a miniPaint design, in their original colours. Blank keeps only the times preview. */
-export async function posterToMiniPaint(assets: PosterAssets, options: PosterOptions, blank = false): Promise<string> {
-  const layers: Record<string, unknown>[] = [];
-  const data: { id: number; data: string }[] = [];
-  const add = (name: string, picture: { data: string; w: number; h: number }, place: { x: number; y: number; w: number; h: number }, extra: { visible?: boolean; opacity?: number; composition?: string } = {}) => {
-    const id = layers.length + 1;
-    layers.push({
+type Place = { x: number; y: number; w: number; h: number };
+type Picture = { data: string; w: number; h: number };
+const FULL: Place = { x: 0, y: 0, w: POSTER_SIZE, h: POSTER_SIZE };
+
+/** Collects layers, bottom first, and writes them as a miniPaint design. */
+class Design {
+  layers: Record<string, unknown>[] = [];
+  data: { id: number; data: string }[] = [];
+
+  add(name: string, picture: Picture, place: Place, extra: { visible?: boolean; opacity?: number; composition?: string } = {}) {
+    const id = this.layers.length + 1;
+    this.layers.push({
       id,
       parent_id: 0,
       name,
@@ -76,34 +81,114 @@ export async function posterToMiniPaint(assets: PosterAssets, options: PosterOpt
       filters: [],
       render_function: null,
     });
-    data.push({ id, data: picture.data });
-  };
-  const drawn = (show: Layer[]) => {
-    const [canvas] = blankCanvas();
-    renderPoster(canvas, assets, { ...options, config: { ...options.config, layers: show } });
-    return { data: canvas.toDataURL('image/png'), w: POSTER_SIZE, h: POSTER_SIZE };
-  };
-  const full = { x: 0, y: 0, w: POSTER_SIZE, h: POSTER_SIZE };
+    this.data.push({ id, data: picture.data });
+  }
 
+  /** Adds the hidden preview of where the times go. */
+  guide(assets: PosterAssets | null | undefined, options: PosterOptions | null | undefined) {
+    if (!assets || !options) return;
+    const times = options.config.layers.filter((l) => l.visible && (l.type === 'time' || l.type === 'date'));
+    if (times.length) this.add(GUIDE_NAME, drawLayers(assets, options, times), FULL, { visible: false });
+  }
+
+  toJson() {
+    if (!this.layers.length) {
+      const [canvas, ctx] = blankCanvas();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, POSTER_SIZE, POSTER_SIZE);
+      this.add('Background', { data: canvas.toDataURL('image/png'), w: POSTER_SIZE, h: POSTER_SIZE }, FULL);
+    }
+    // Keep the times preview on top.
+    const g = this.layers.findIndex((l) => l.name === GUIDE_NAME);
+    if (g >= 0 && g !== this.layers.length - 1) {
+      const [guide] = this.layers.splice(g, 1);
+      this.layers.push(guide);
+      this.layers.forEach((l, i) => (l.order = i + 1));
+    }
+    return JSON.stringify({
+      info: { width: POSTER_SIZE, height: POSTER_SIZE, version: '4.16.0', layer_active: 1, guides: [] },
+      user_fonts: {},
+      layers: this.layers,
+      data: this.data,
+    });
+  }
+}
+
+function drawLayers(assets: PosterAssets, options: PosterOptions, show: Layer[]): Picture {
+  const [canvas] = blankCanvas();
+  renderPoster(canvas, assets, { ...options, config: { ...options.config, layers: show } });
+  return { data: canvas.toDataURL('image/png'), w: POSTER_SIZE, h: POSTER_SIZE };
+}
+
+/** The poster's pictures and text as a miniPaint design, in their original colours. Blank keeps only the times preview. */
+export async function posterToMiniPaint(assets: PosterAssets, options: PosterOptions, blank = false): Promise<string> {
+  const design = new Design();
   for (const l of blank ? [] : options.config.layers) {
-    if (l.type === 'image') add(l.name, await pictureData(l.file), l, { visible: l.visible, opacity: l.opacity, composition: l.blend });
-    else if (l.type === 'text') add(l.name, drawn([{ ...l, visible: true, opacity: 1, daily: false }]), full, { visible: l.visible, opacity: l.opacity });
+    if (l.type === 'image') design.add(l.name, await pictureData(l.file), l, { visible: l.visible, opacity: l.opacity, composition: l.blend });
+    else if (l.type === 'text')
+      design.add(l.name, drawLayers(assets, options, [{ ...l, visible: true, opacity: 1, daily: false }]), FULL, { visible: l.visible, opacity: l.opacity });
   }
-  if (!layers.length) {
-    const [canvas, ctx] = blankCanvas();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, POSTER_SIZE, POSTER_SIZE);
-    add('Background', { data: canvas.toDataURL('image/png'), w: POSTER_SIZE, h: POSTER_SIZE }, full);
-  }
-  const times = options.config.layers.filter((l) => l.visible && (l.type === 'time' || l.type === 'date'));
-  if (times.length) add(GUIDE_NAME, drawn(times), full, { visible: false });
+  design.guide(assets, options);
+  return design.toJson();
+}
 
-  return JSON.stringify({
-    info: { width: POSTER_SIZE, height: POSTER_SIZE, version: '4.16.0', layer_active: 1, guides: [] },
-    user_fonts: {},
-    layers,
-    data,
-  });
+/** A layered PSD, as read by readPsdLayers, as a miniPaint design. */
+export function psdToMiniPaint(psd: PsdDesign, assets?: PosterAssets | null, options?: PosterOptions | null): string {
+  if (!psd.layers.length) throw new Error('That PSD has no picture layers.');
+  if (psd.layers.length > 60) throw new Error(`That PSD has ${psd.layers.length} layers. Merge some so there are 60 or fewer.`);
+  const design = new Design();
+  for (const l of psd.layers.filter((p) => p.name !== GUIDE_NAME)) {
+    design.add(l.name, { data: l.canvas.toDataURL('image/png'), w: l.canvas.width, h: l.canvas.height }, l, {
+      visible: l.visible,
+      opacity: l.opacity,
+      composition: l.blend,
+    });
+  }
+  design.guide(assets, options);
+  return design.toJson();
+}
+
+const PSD_BLEND: Record<string, string> = {
+  'source-over': 'normal',
+  multiply: 'multiply',
+  screen: 'screen',
+  overlay: 'overlay',
+  'soft-light': 'soft light',
+  'hard-light': 'hard light',
+  darken: 'darken',
+  lighten: 'lighten',
+  'color-dodge': 'color dodge',
+  'color-burn': 'color burn',
+  lighter: 'linear dodge',
+  difference: 'difference',
+  exclusion: 'exclusion',
+  hue: 'hue',
+  saturation: 'saturation',
+  color: 'color',
+  luminosity: 'luminosity',
+};
+
+/** The open design as a layered PSD. Effects are drawn into each layer. */
+export async function miniPaintToPsd(w: MiniPaintWindow): Promise<Blob> {
+  const { writePsd } = await import('ag-psd');
+  const { WIDTH, HEIGHT } = w.AppConfig;
+  const children = [...w.Layers.get_sorted_layers()]
+    .reverse()
+    .filter((l) => l.type && l.name !== GUIDE_NAME)
+    .map((l) => ({
+      name: (l.name || 'Layer').slice(0, 250),
+      canvas: own(w.Layers.convert_layer_to_canvas(l.id, false, false)),
+      left: 0,
+      top: 0,
+      hidden: !l.visible,
+      opacity: (l.opacity ?? 100) / 100,
+      blendMode: (PSD_BLEND[l.composition] ?? 'normal') as 'normal',
+      clipping: l.composition === 'source-atop',
+    }));
+  const [whole, ctx] = blankCanvas(WIDTH, HEIGHT);
+  w.Layers.convert_layers_to_canvas(ctx, null, false);
+  const bytes = writePsd({ width: WIDTH, height: HEIGHT, children, canvas: whole }, { generateThumbnail: true });
+  return new Blob([bytes], { type: 'image/vnd.adobe.photoshop' });
 }
 
 /** A copy in this page: canvases made by the editor stop working once its frame closes. */

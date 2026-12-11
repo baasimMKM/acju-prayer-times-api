@@ -2,10 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveWork, type SavedWork } from '@/lib/draft-store';
-import { readMiniPaint, type MiniPaintWindow } from '@/lib/minipaint-bridge';
+import { miniPaintToPsd, readMiniPaint, type MiniPaintWindow } from '@/lib/minipaint-bridge';
 import type { PsdDesign } from '@/lib/psd-import';
 
 const IDLE_MS = 1500;
+
+function saveFile(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 const button = 'rounded-md border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40';
 
 interface MiniPaintProps {
@@ -114,16 +123,25 @@ export function MiniPaint({ start, onSend, onClose }: MiniPaintProps) {
             act(async () => {
               const work = await save();
               if (!work) return;
-              const url = URL.createObjectURL(work.file);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = 'poster-design.json';
-              a.click();
-              window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+              saveFile(work.file, 'poster-design.json');
             })
           }
         >
           Download a copy
+        </button>
+        <button
+          type="button"
+          className={button}
+          disabled={!ready || busy}
+          onClick={() =>
+            act(async (w) => {
+              setStatus('Making the PSD…');
+              saveFile(await miniPaintToPsd(w), 'poster-design.psd');
+              setStatus('PSD downloaded.');
+            })
+          }
+        >
+          Download as PSD
         </button>
         <button type="button" className={button} disabled={busy} onClick={() => (ready ? act(onClose) : onClose())}>
           Close

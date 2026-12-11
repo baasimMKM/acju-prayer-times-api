@@ -650,6 +650,14 @@ export function AdminStudio() {
       setFrom(null);
       setEditor({ start });
     });
+  const editPsd = (file: File) =>
+    work('Opening the PSD…', async () => {
+      const [{ readPsdLayers }, { psdToMiniPaint }] = await Promise.all([import('@/lib/psd-import'), import('@/lib/minipaint-bridge')]);
+      const json = psdToMiniPaint(await readPsdLayers(file), assets, options);
+      await setAside();
+      setFrom(null);
+      setEditor({ start: { name: 'design.json', file: new Blob([json], { type: 'application/json' }), at: Date.now() } });
+    });
   const closeEditor = useCallback(() => setEditor(null), []);
 
   const signOut = async () => {
@@ -1275,9 +1283,12 @@ export function AdminStudio() {
                       </label>
                     ))}
                 </div>
-                <button type="button" className={button} disabled={!!busy || !hasStore || waiting} onClick={openEditor}>
-                  Open the editor
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={button} disabled={!!busy || !hasStore || waiting} onClick={openEditor}>
+                    Open the editor
+                  </button>
+                  <FileButton label="Open a PSD in the editor" accept=".psd,.psb" disabled={!!busy || !hasStore || waiting} onFiles={([f]) => editPsd(f)} />
+                </div>
               </Section>
 
               <Section title="Start a new design" hint="This replaces the pictures and text. Your prayer times stay, ready to drag into place.">
