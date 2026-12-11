@@ -2,23 +2,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download } from 'lucide-react';
-import {
-  loadPosterAssets,
-  patternForDate,
-  POSTER_SIZE,
-  posterFileName,
-  renderPoster,
-  themeForDate,
-  type PosterAssets,
-} from '@/lib/poster';
+import { loadPosterAssets, patternForDate, POSTER_SIZE, posterFileName, renderPoster, themeForDate, type PosterAssets } from '@/lib/poster';
 import { POSTER_PATTERNS, type ThemeMode } from '@/lib/poster-themes';
+import { CopyCaption } from '@/components/poster/CopyCaption';
+import { buildCaption } from '@/lib/poster-caption';
 import { DEFAULT_CONFIG, normalizeConfig, timesUrl, type PosterConfig } from '@/lib/poster-config';
-import {
-  formatLongDate,
-  getColomboNow,
-  getTomorrowDateStr,
-  type PrayerTimesMap,
-} from '@/lib/prayer-times';
+import { formatLongDate, getColomboNow, getTomorrowDateStr, type PrayerTimesMap } from '@/lib/prayer-times';
 
 function Choice({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -27,9 +16,7 @@ function Choice({ active, onClick, children }: { active: boolean; onClick: () =>
       aria-pressed={active}
       onClick={onClick}
       className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-        active
-          ? 'border-fd-primary bg-fd-accent font-medium text-fd-foreground'
-          : 'border-fd-border text-fd-muted-foreground hover:bg-fd-accent'
+        active ? 'border-fd-primary bg-fd-accent font-medium text-fd-foreground' : 'border-fd-border text-fd-muted-foreground hover:bg-fd-accent'
       }`}
     >
       {children}
@@ -78,11 +65,7 @@ export function PosterStudio() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setError(
-          err instanceof Error && !(err instanceof TypeError)
-            ? err.message
-            : 'Prayer times could not be loaded. Check your connection.',
-        );
+        setError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Prayer times could not be loaded. Check your connection.');
       });
     return () => controller.abort();
   }, [date, config]);
@@ -91,9 +74,7 @@ export function PosterStudio() {
   const mode = chosenMode ?? active.mode;
   const themes = active.themes.filter((t) => t.enabled);
   const theme = date ? (themes.find((t) => t.id === themeId) ?? themeForDate(date, mode, themes)) : themes[0];
-  const pattern = date
-    ? (POSTER_PATTERNS.find((p) => p.id === patternId) ?? patternForDate(date, active.patterns))
-    : POSTER_PATTERNS[0];
+  const pattern = date ? (POSTER_PATTERNS.find((p) => p.id === patternId) ?? patternForDate(date, active.patterns)) : POSTER_PATTERNS[0];
 
   useEffect(() => {
     if (!assets || !config || !times || times.date !== date || !canvasRef.current) return;
@@ -141,10 +122,7 @@ export function PosterStudio() {
           className={`h-full w-full ${ready ? '' : 'invisible'}`}
         />
         {!ready && (
-          <p
-            role={error ? 'alert' : 'status'}
-            className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-fd-muted-foreground"
-          >
+          <p role={error ? 'alert' : 'status'} className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-fd-muted-foreground">
             {error ?? 'Making the poster…'}
           </p>
         )}
@@ -165,6 +143,8 @@ export function PosterStudio() {
           <Download className="h-4 w-4" />
           Download PNG
         </button>
+        <CopyCaption text={config && times && times.date === date ? buildCaption(config.caption, date, times.map) : null} />
+
         {ready && error && (
           <p role="alert" className="text-sm text-fd-muted-foreground">
             {error}
@@ -210,28 +190,26 @@ export function PosterStudio() {
                 aria-pressed={theme.id === t.id}
                 onClick={() => setThemeId(t.id)}
                 style={{ backgroundColor: t.swatch }}
-                className={`h-9 w-9 rounded-full ring-offset-2 ring-offset-fd-background ${
-                  theme.id === t.id ? 'ring-2 ring-fd-foreground' : ''
-                }`}
+                className={`h-9 w-9 rounded-full ring-offset-2 ring-offset-fd-background ${theme.id === t.id ? 'ring-2 ring-fd-foreground' : ''}`}
               />
             ))}
           </div>
         </section>
 
         {active.layers.some((l) => l.type === 'pattern' && l.visible) && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-medium">Pattern</h2>
-          <div className="flex flex-wrap gap-2">
-            <Choice active={!patternId} onClick={() => setPatternId(null)}>
-              Automatic
-            </Choice>
-            {POSTER_PATTERNS.filter((p) => p.id === 'none' || active.patterns.includes(p.id)).map((p) => (
-              <Choice key={p.id} active={patternId === p.id} onClick={() => setPatternId(p.id)}>
-                {p.name}
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium">Pattern</h2>
+            <div className="flex flex-wrap gap-2">
+              <Choice active={!patternId} onClick={() => setPatternId(null)}>
+                Automatic
               </Choice>
-            ))}
-          </div>
-        </section>
+              {POSTER_PATTERNS.filter((p) => p.id === 'none' || active.patterns.includes(p.id)).map((p) => (
+                <Choice key={p.id} active={patternId === p.id} onClick={() => setPatternId(p.id)}>
+                  {p.name}
+                </Choice>
+              ))}
+            </div>
+          </section>
         )}
       </div>
     </div>

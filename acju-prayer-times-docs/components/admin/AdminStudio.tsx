@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { CutOut } from '@/components/admin/CutOut';
 import { MiniPaint } from '@/components/admin/MiniPaint';
+import { CopyCaption } from '@/components/poster/CopyCaption';
+import { buildCaption, CAPTION_WORDS, DEFAULT_CAPTION, hijriDate } from '@/lib/poster-caption';
 import { moved, PosterCanvas } from '@/components/admin/PosterCanvas';
 import {
   assetNames,
@@ -59,11 +61,12 @@ import { POSTER_PATTERNS } from '@/lib/poster-themes';
 import { daysInYear, parseTimetable, toCsv, type YearTimes } from '@/lib/poster-times';
 import { getColomboNow } from '@/lib/prayer-times';
 
-type Tab = 'layers' | 'colours' | 'times';
+type Tab = 'layers' | 'colours' | 'times' | 'caption';
 const TABS: ReadonlyArray<[Tab, string]> = [
   ['layers', 'Layers'],
   ['colours', 'Colours'],
   ['times', 'Prayer times'],
+  ['caption', 'Caption'],
 ];
 const DRAFT_KEY = 'salahsl.posterDraft';
 const button =
@@ -399,7 +402,9 @@ export function AdminStudio() {
         cutting ||
         editor ||
         (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'file'].includes(t.type)) ||
-        t instanceof HTMLSelectElement
+        t instanceof HTMLSelectElement ||
+        t instanceof HTMLTextAreaElement ||
+        t.isContentEditable
       )
         return;
       const mod = e.ctrlKey || e.metaKey;
@@ -1432,6 +1437,52 @@ export function AdminStudio() {
                     />
                   ))}
                 </div>
+              </Section>
+            </>
+          )}
+
+          {tab === 'caption' && (
+            <>
+              <Section title="Caption text" hint="Staff copy this with the poster. Words in curly brackets are filled in for each day.">
+                <textarea
+                  aria-label="Caption text"
+                  rows={16}
+                  value={draft.caption.template}
+                  onChange={(e) => patch({ caption: { ...draft.caption, template: e.target.value } }, 'caption')}
+                  className="w-full resize-y rounded-lg border border-fd-border bg-transparent p-3 font-mono text-xs leading-relaxed"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {CAPTION_WORDS.map((w) => (
+                    <code key={w} className="rounded bg-fd-accent px-1.5 py-0.5 text-xs">{`{${w}}`}</code>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className={button}
+                  disabled={draft.caption.template === DEFAULT_CAPTION}
+                  onClick={() => patch({ caption: { ...draft.caption, template: DEFAULT_CAPTION } })}
+                >
+                  Use original caption
+                </button>
+              </Section>
+              <Section title="Hijri date" hint="Worked out by the Umm al-Qura calendar. If the moon sighting in Sri Lanka differs, move it by a day.">
+                <label className="flex items-center gap-2 text-sm">
+                  <select
+                    value={draft.caption.hijriOffset}
+                    onChange={(e) => patch({ caption: { ...draft.caption, hijriOffset: Number(e.target.value) } })}
+                    className="rounded-lg border border-fd-border bg-fd-background px-2 py-1.5"
+                  >
+                    {[-2, -1, 0, 1, 2].map((n) => (
+                      <option key={n} value={n}>
+                        {n === 0 ? 'As calculated' : `${n > 0 ? '+' : '−'}${Math.abs(n)} day${Math.abs(n) > 1 ? 's' : ''}`}
+                      </option>
+                    ))}
+                  </select>
+                  {date && <span className="text-fd-muted-foreground">{hijriDate(date, draft.caption.hijriOffset)}</span>}
+                </label>
+              </Section>
+              <Section title="Preview" hint="For the preview date, as staff will see it.">
+                <CopyCaption text={options ? buildCaption(draft.caption, date, options.times) : null} rows={10} />
               </Section>
             </>
           )}

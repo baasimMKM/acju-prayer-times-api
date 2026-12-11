@@ -1,4 +1,5 @@
 import { POSTER_PATTERNS, POSTER_THEMES, type PosterTheme, type ThemeMode } from '@/lib/poster-themes';
+import { DEFAULT_CAPTION_CONFIG, readCaption, type CaptionConfig } from '@/lib/poster-caption';
 
 /** Everything an admin can change. Safe to import from both server and browser code. */
 
@@ -96,6 +97,8 @@ export interface PosterConfig {
   patterns: string[];
   /** Year to uploaded timetable file name. */
   times: Record<string, string>;
+  /** The text staff copy with the poster. */
+  caption: CaptionConfig;
 }
 
 const base = (id: string, name: string, over: Partial<BaseLayer> = {}): BaseLayer => ({
@@ -165,6 +168,7 @@ export const DEFAULT_CONFIG: PosterConfig = {
   themes: POSTER_THEMES.map((t) => ({ ...t, enabled: true })),
   patterns: POSTER_PATTERNS.slice(1).map((p) => p.id),
   times: {},
+  caption: DEFAULT_CAPTION_CONFIG,
 };
 
 const FILE_NAME = /^[a-z0-9]{16,40}\.(png|jpg|webp|json|woff2|woff|ttf|otf)$/;
@@ -362,6 +366,7 @@ export function normalizeConfig(input: unknown): PosterConfig {
     times: Object.fromEntries(
       Object.entries(obj(c.times)).filter(([y, f]) => /^20\d\d$/.test(y) && isFileName(f) && f.endsWith('.json')),
     ) as Record<string, string>,
+    caption: readCaption(c.caption),
   };
 }
 
