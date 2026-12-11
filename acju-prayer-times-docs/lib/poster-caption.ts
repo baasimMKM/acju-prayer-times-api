@@ -7,6 +7,33 @@ export const DEFAULT_CAPTION = `🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔�
 🗓️ {weekday}, {date}
 🌙 {hijri}
 
+☀️ 𝗦𝘂𝗻𝗿𝗶𝘀𝗲 — {sunrise}
+
+𝗣𝗥𝗔𝗬𝗘𝗥          𝗔𝗗𝗛𝗔𝗡
+🔰𝗙𝗮𝗷𝗿               {fajr}
+🔰𝗗𝗵𝘂𝗵𝗿          {dhuhr}
+🔰𝗔𝘀𝗿                 {asr}
+🔰𝗠𝗮𝗴𝗵𝗿𝗶𝗯   {maghrib}
+🔰𝗜𝘀𝗵𝗮              {isha}
+
+📍𝗣𝗥𝗔𝗬𝗘𝗥 𝗩𝗘𝗡𝗨𝗘𝗦
+
+🕌 𝗖𝗮𝗺𝗽𝘂𝘀 𝗣𝗿𝗮𝘆𝗲𝗿 𝗥𝗼𝗼𝗺
+Architecture Faculty premises, between Exam Halls 1 & 2
+
+🕌 𝗡𝗲𝗮𝗿𝗯𝘆 𝗠𝗼𝘀𝗾𝘂𝗲𝘀
+● Deeniya Jummah Mosque (4.1 km)
+● Ratmalana Jummah Masjid (4.8 km)
+
+𝗠𝗔𝗝𝗟𝗜𝗦-𝗨𝗟-𝗜𝗦𝗟𝗔𝗠
+— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`;
+
+/** Earlier built-in captions (thin spaces line up the names in most apps),  replaced by the current one if an admin saved them unchanged. */
+const OLD_DEFAULTS = [`🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔𝗛 & 𝗖𝗔𝗠𝗣𝗨𝗦 𝗜𝗤𝗔𝗠𝗔𝗛
+
+🗓️ {weekday}, {date}
+🌙 {hijri}
+
 ☀️ 𝗦𝘂𝗻𝗿𝗶𝘀𝗲  {sunrise}
 
 🕋 𝗔𝗗𝗛𝗔𝗡 𝗧𝗜𝗠𝗘𝗦
@@ -26,10 +53,7 @@ Architecture Faculty premises, between Exam Halls 1 & 2
 ● Ratmalana Jummah Masjid (4.8 km)
 
 𝗠𝗔𝗝𝗟𝗜𝗦-𝗨𝗟-𝗜𝗦𝗟𝗔𝗠
-— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`;
-
-/** Earlier built-in captions, replaced by the current one if an admin saved them unchanged. */
-const OLD_DEFAULTS = [`🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔𝗛 & 𝗖𝗔𝗠𝗣𝗨𝗦 𝗜𝗤𝗔𝗠𝗔𝗛
+— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`, `🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔𝗛 & 𝗖𝗔𝗠𝗣𝗨𝗦 𝗜𝗤𝗔𝗠𝗔𝗛
 
 🗓️ {weekday}, {date}
 🌙 {hijri}
