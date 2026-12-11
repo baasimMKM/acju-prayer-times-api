@@ -7,6 +7,33 @@ export const DEFAULT_CAPTION = `🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔�
 🗓️ {weekday}, {date}
 🌙 {hijri}
 
+☀️ 𝗦𝘂𝗻𝗿𝗶𝘀𝗲  {sunrise}
+
+🕋 𝗔𝗗𝗛𝗔𝗡 𝗧𝗜𝗠𝗘𝗦
+🔰 {fajr}   𝗙𝗮𝗷𝗿
+🔰 {dhuhr}   𝗗𝗵𝘂𝗵𝗿
+🔰 {asr}   𝗔𝘀𝗿
+🔰 {maghrib}   𝗠𝗮𝗴𝗵𝗿𝗶𝗯
+🔰 {isha}   𝗜𝘀𝗵𝗮
+
+📍𝗣𝗥𝗔𝗬𝗘𝗥 𝗩𝗘𝗡𝗨𝗘𝗦
+
+🕌 𝗖𝗮𝗺𝗽𝘂𝘀 𝗣𝗿𝗮𝘆𝗲𝗿 𝗥𝗼𝗼𝗺
+Architecture Faculty premises, between Exam Halls 1 & 2
+
+🕌 𝗡𝗲𝗮𝗿𝗯𝘆 𝗠𝗼𝘀𝗾𝘂𝗲𝘀
+● Deeniya Jummah Mosque (4.1 km)
+● Ratmalana Jummah Masjid (4.8 km)
+
+𝗠𝗔𝗝𝗟𝗜𝗦-𝗨𝗟-𝗜𝗦𝗟𝗔𝗠
+— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`;
+
+/** Earlier built-in captions, replaced by the current one if an admin saved them unchanged. */
+const OLD_DEFAULTS = [`🕰️ 𝗗𝗔𝗜𝗟𝗬 𝗦𝗔𝗟𝗔𝗛 & 𝗖𝗔𝗠𝗣𝗨𝗦 𝗜𝗤𝗔𝗠𝗔𝗛
+
+🗓️ {weekday}, {date}
+🌙 {hijri}
+
 ☀️ 𝗦𝘂𝗻𝗿𝗶𝘀𝗲 — {sunrise}
 
 𝗣𝗥𝗔𝗬𝗘𝗥           𝗔𝗗𝗛𝗔𝗡
@@ -26,7 +53,7 @@ Architecture Faculty premises, between Exam Halls 1 & 2
 ● Ratmalana Jummah Masjid (4.8 km)
 
 𝗠𝗔𝗝𝗟𝗜𝗦-𝗨𝗟-𝗜𝗦𝗟𝗔𝗠
-— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`;
+— 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗜𝗧𝗬 𝗢𝗙 𝗠𝗢𝗥𝗔𝗧𝗨𝗪𝗔 —`];
 
 export const CAPTION_WORDS = ['weekday', 'date', 'hijri', ...SLOT_KEYS] as const;
 
@@ -38,12 +65,12 @@ export interface CaptionConfig {
 
 export const DEFAULT_CAPTION_CONFIG: CaptionConfig = { template: DEFAULT_CAPTION, hijriOffset: 0 };
 
-/** 15:27 → 3:27 PM */
+/** 15:27 → 03:27 PM. The zero keeps every time the same width, so the names line up. */
 export function captionTime(time: string | undefined): string {
   const m = /^(\d{1,2}):(\d{2})/.exec(time ?? '');
   if (!m) return '--:--';
   const h = Number(m[1]);
-  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${String(h % 12 || 12).padStart(2, '0')}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 /** 2026-12-11 → 2 Rajab 1448 AH, by the Umm al-Qura calendar, moved by offset days. */
@@ -75,5 +102,5 @@ export function readCaption(input: unknown): CaptionConfig {
   const c = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const template = typeof c.template === 'string' && c.template.trim() ? c.template.replace(/\r\n/g, '\n').slice(0, 3000) : DEFAULT_CAPTION;
   const offset = Number(c.hijriOffset);
-  return { template, hijriOffset: Number.isFinite(offset) ? Math.max(-3, Math.min(3, Math.round(offset))) : 0 };
+  return { template: OLD_DEFAULTS.includes(template) ? DEFAULT_CAPTION : template, hijriOffset: Number.isFinite(offset) ? Math.max(-3, Math.min(3, Math.round(offset))) : 0 };
 }
