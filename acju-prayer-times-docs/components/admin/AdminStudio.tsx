@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { CutOut } from '@/components/admin/CutOut';
 import { MiniPaint } from '@/components/admin/MiniPaint';
+import { PushPanel } from '@/components/admin/PushPanel';
 import { CopyCaption } from '@/components/poster/CopyCaption';
 import { buildCaption, CAPTION_WORDS, DEFAULT_CAPTION, hijriDate } from '@/lib/poster-caption';
 import { moved, PosterCanvas } from '@/components/admin/PosterCanvas';
@@ -1481,6 +1482,7 @@ export function AdminStudio() {
                   {date && <span className="text-fd-muted-foreground">{hijriDate(date, draft.caption.hijriOffset)}</span>}
                 </label>
               </Section>
+              <PushPanel />
               <Section title="Preview" hint="For the preview date, as staff will see it.">
                 <CopyCaption text={options ? buildCaption(draft.caption, date, options.times) : null} rows={10} />
               </Section>

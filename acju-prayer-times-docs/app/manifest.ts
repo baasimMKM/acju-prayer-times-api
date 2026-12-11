@@ -5,7 +5,12 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'SalahSL | Sri Lanka Prayer Times',
     short_name: 'SalahSL',
     description: 'Daily and monthly Islamic prayer times across Sri Lanka.',
-    start_url: '/',
+    start_url: '/poster',
+    id: '/',
+    shortcuts: [
+      { name: 'Daily poster', url: '/poster' },
+      { name: 'Prayer times', url: '/' },
+    ],
     display: 'standalone',
     background_color: '#000000',
     theme_color: '#0A0A0A',

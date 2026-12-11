@@ -5,6 +5,8 @@ import { Download } from 'lucide-react';
 import { loadPosterAssets, patternForDate, POSTER_SIZE, posterFileName, renderPoster, themeForDate, type PosterAssets } from '@/lib/poster';
 import { POSTER_PATTERNS, type ThemeMode } from '@/lib/poster-themes';
 import { CopyCaption } from '@/components/poster/CopyCaption';
+import { Reminders } from '@/components/poster/Reminders';
+import { ShareButton } from '@/components/poster/ShareButton';
 import { buildCaption } from '@/lib/poster-caption';
 import { DEFAULT_CONFIG, normalizeConfig, timesUrl, type PosterConfig } from '@/lib/poster-config';
 import { formatLongDate, getColomboNow, getTomorrowDateStr, type PrayerTimesMap } from '@/lib/prayer-times';
@@ -35,9 +37,13 @@ export function PosterStudio() {
   const [patternId, setPatternId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [fromReminder, setFromReminder] = useState(false);
 
   useEffect(() => {
-    setDate(getColomboNow().dateStr);
+    const query = new URLSearchParams(window.location.search);
+    const asked = query.get('date');
+    setDate(asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : getColomboNow().dateStr);
+    setFromReminder(query.get('share') === '1');
     fetch('/api/poster/config')
       .then(async (res) => {
         if (!res.ok) throw new Error('config');
@@ -107,6 +113,7 @@ export function PosterStudio() {
     }, 'image/png');
   };
 
+  const caption = config && times && times.date === date ? buildCaption(config.caption, date, times.map) : null;
   const today = date ? getColomboNow().dateStr : '';
   const tomorrow = today ? getTomorrowDateStr(today) : '';
 
@@ -143,7 +150,8 @@ export function PosterStudio() {
           <Download className="h-4 w-4" />
           Download PNG
         </button>
-        <CopyCaption text={config && times && times.date === date ? buildCaption(config.caption, date, times.map) : null} />
+        <ShareButton canvas={canvasRef.current} fileName={date ? posterFileName(date, theme) : 'poster.png'} caption={caption} disabled={!ready} highlight={fromReminder} />
+        <CopyCaption text={caption} />
 
         {ready && error && (
           <p role="alert" className="text-sm text-fd-muted-foreground">
@@ -211,6 +219,7 @@ export function PosterStudio() {
             </div>
           </section>
         )}
+        <Reminders />
       </div>
     </div>
   );
