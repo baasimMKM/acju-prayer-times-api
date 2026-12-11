@@ -1,6 +1,5 @@
 import type { Layer as PsdLayer } from 'ag-psd';
 import { POSTER_SIZE } from '@/lib/poster';
-import { GUIDE_NAME } from '@/lib/psd-export';
 import type { Blend } from '@/lib/poster-config';
 
 export interface PsdPicture {
@@ -55,14 +54,13 @@ export async function readPsdLayers(file: File): Promise<PsdDesign> {
   try {
     psd = readPsd(await file.arrayBuffer(), { skipThumbnail: true });
   } catch {
-    throw new Error('That PSD could not be read. Save it again from Photocraft or Photoshop in RGB colour.');
+    throw new Error('That PSD could not be read. Save it again from your editor in RGB colour.');
   }
   const scale = POSTER_SIZE / Math.min(psd.width, psd.height);
   const dx = (POSTER_SIZE - psd.width * scale) / 2;
   const dy = (POSTER_SIZE - psd.height * scale) / 2;
   const layers: Placed[] = [];
   let special = false;
-  let guideShown = false;
 
   const visit = (list: PsdLayer[], visible: boolean, opacity: number) => {
     for (const l of list) {
@@ -70,10 +68,6 @@ export async function readPsdLayers(file: File): Promise<PsdDesign> {
       const alpha = opacity * (l.opacity ?? 1);
       const mode = l.blendMode ?? 'normal';
       const name = l.name || 'Layer';
-      if (name === GUIDE_NAME) {
-        guideShown ||= shown;
-        continue;
-      }
       if (shown && (hasEffects(l) || l.clipping || l.adjustment || !(mode in BLEND || mode === 'pass through'))) special = true;
       if (l.children) {
         if (shown && (l.mask || !['pass through', 'normal'].includes(mode))) special = true;
@@ -104,8 +98,6 @@ export async function readPsdLayers(file: File): Promise<PsdDesign> {
 
   const whole = psd.canvas as HTMLCanvasElement | undefined;
   if (!special || !whole) return { finished: false, layers };
-  if (guideShown)
-    throw new Error(`In Photocraft, hide the layer called "${GUIDE_NAME}" (click its eye), then press Use in poster again.`);
   return { finished: true, layers: finishedParts(whole, layers, { x: dx, y: dy, w: psd.width * scale, h: psd.height * scale }) };
 }
 
@@ -118,7 +110,7 @@ function sheet(): [HTMLCanvasElement, CanvasRenderingContext2D] {
 }
 
 /** The finished picture, then each layer's own part of it, leaving out what other layers cover. */
-function finishedParts(whole: HTMLCanvasElement, layers: Placed[], place: { x: number; y: number; w: number; h: number }): PsdPicture[] {
+export function finishedParts(whole: HTMLCanvasElement, layers: (PsdPicture & { mode: string })[], place: { x: number; y: number; w: number; h: number }): PsdPicture[] {
   const [base, bctx] = sheet();
   bctx.imageSmoothingQuality = 'high';
   bctx.fillStyle = '#fff';

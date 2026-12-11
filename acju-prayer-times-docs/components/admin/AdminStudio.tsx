@@ -23,7 +23,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { CutOut } from '@/components/admin/CutOut';
-import { Photocraft } from '@/components/admin/Photocraft';
+import { MiniPaint } from '@/components/admin/MiniPaint';
 import { moved, PosterCanvas } from '@/components/admin/PosterCanvas';
 import {
   assetNames,
@@ -54,6 +54,7 @@ import {
   type TypeLayer,
 } from '@/lib/poster-config';
 import { loadWork, setAside, type SavedWork } from '@/lib/draft-store';
+import type { PsdDesign } from '@/lib/psd-import';
 import { POSTER_PATTERNS } from '@/lib/poster-themes';
 import { daysInYear, parseTimetable, toCsv, type YearTimes } from '@/lib/poster-times';
 import { getColomboNow } from '@/lib/prayer-times';
@@ -163,7 +164,10 @@ function hexToTheme(hex: string): { hue: number; saturation: number } {
   const max = Math.max(r, g, b);
   const c = max - Math.min(r, g, b);
   const hue = c === 0 ? 0 : max === r ? ((g - b) / c + 6) % 6 : max === g ? (b - r) / c + 2 : (r - g) / c + 4;
-  return { hue: Math.round(hue * 60), saturation: max === 0 ? 0 : Math.round((c / max) * 110) / 100 };
+  return {
+    hue: Math.round(hue * 60),
+    saturation: max === 0 ? 0 : Math.round((c / max) * 110) / 100,
+  };
 }
 
 async function readError(res: Response) {
@@ -212,12 +216,15 @@ export function AdminStudio() {
   const [previewTheme, setPreviewTheme] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [alignTo, setAlignTo] = useState<'poster' | 'each'>('poster');
-  const [editor, setEditor] = useState<{ start: SavedWork | null } | null>(null);
+  const [editor, setEditor] = useState<{ start: SavedWork } | null>(null);
   const [kept, setKept] = useState<{ last?: SavedWork; before?: SavedWork }>({});
   const [from, setFrom] = useState<'last' | 'before' | 'poster' | 'blank' | null>(null);
   const [cutting, setCutting] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    bad?: boolean;
+  } | null>(null);
   const past = useRef<PosterConfig[]>([]);
   const future = useRef<PosterConfig[]>([]);
   const lastEdit = useRef({ key: '', at: 0 });
@@ -269,7 +276,10 @@ export function AdminStudio() {
   }, []);
 
   const fail = (err: unknown) =>
-    setMessage({ text: err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not connect. Try again.', bad: true });
+    setMessage({
+      text: err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not connect. Try again.',
+      bad: true,
+    });
 
   useEffect(() => {
     setDate(getColomboNow().dateStr);
@@ -277,7 +287,11 @@ export function AdminStudio() {
       .then(async (res) => {
         if (res.status === 401) return window.location.reload();
         if (!res.ok) throw new Error(await readError(res));
-        const body = (await res.json()) as { config: unknown; previous: unknown; storeReady: boolean };
+        const body = (await res.json()) as {
+          config: unknown;
+          previous: unknown;
+          storeReady: boolean;
+        };
         const config = normalizeConfig(body.config);
         setSaved(config);
         setPrevious(body.previous ? normalizeConfig(body.previous) : null);
@@ -288,7 +302,9 @@ export function AdminStudio() {
           if (kept) {
             start = normalizeConfig(JSON.parse(kept));
             if (JSON.stringify(start) !== JSON.stringify(config))
-              setMessage({ text: 'Your unpublished changes from last time were restored.' });
+              setMessage({
+                text: 'Your unpublished changes from last time were restored.',
+              });
           }
         } catch {}
         setDraft(start);
@@ -315,7 +331,14 @@ export function AdminStudio() {
     let live = true;
     loadPosterAssets(layersRef.current)
       .then((a) => live && setAssets(a))
-      .catch(() => live && setMessage({ text: 'A picture or font could not be loaded.', bad: true }));
+      .catch(
+        () =>
+          live &&
+          setMessage({
+            text: 'A picture or font could not be loaded.',
+            bad: true,
+          }),
+      );
     return () => {
       live = false;
     };
@@ -335,12 +358,19 @@ export function AdminStudio() {
   }, [yearUrl]);
 
   const enabled = draft.themes.filter((t) => t.enabled);
-  const theme =
-    draft.themes.find((t) => t.id === previewTheme) ??
-    (date && enabled.length ? themeForDate(date, draft.mode, enabled) : draft.themes[0]);
+  const theme = draft.themes.find((t) => t.id === previewTheme) ?? (date && enabled.length ? themeForDate(date, draft.mode, enabled) : draft.themes[0]);
   const dayTimes = year && year.key === yearUrl ? year.times[date] : undefined;
   const options = useMemo<PosterOptions | null>(
-    () => (dayTimes ? { date, times: dayTimes, theme, pattern: patternForDate(date, draft.patterns), config: draft } : null),
+    () =>
+      dayTimes
+        ? {
+            date,
+            times: dayTimes,
+            theme,
+            pattern: patternForDate(date, draft.patterns),
+            config: draft,
+          }
+        : null,
     [date, dayTimes, theme, draft],
   );
   const waiting = !assets || !year || year.key !== yearUrl;
@@ -363,7 +393,13 @@ export function AdminStudio() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (cutting || editor || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'file'].includes(t.type)) || t instanceof HTMLSelectElement) return;
+      if (
+        cutting ||
+        editor ||
+        (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'file'].includes(t.type)) ||
+        t instanceof HTMLSelectElement
+      )
+        return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 'z') {
@@ -390,7 +426,11 @@ export function AdminStudio() {
   }, [selected, cutting, editor, undo, redo, removeLayers, setLayers]);
 
   const upload = useCallback(async (body: Blob | string, type: string) => {
-    const res = await fetch('/api/admin/upload', { method: 'POST', headers: { 'Content-Type': type }, body });
+    const res = await fetch('/api/admin/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': type },
+      body,
+    });
     if (res.status === 401) throw new Error('You were signed out. Reload the page and sign in again. Your changes are kept.');
     if (!res.ok) throw new Error(await readError(res));
     return (await res.json()) as { name: string; year?: string };
@@ -426,7 +466,13 @@ export function AdminStudio() {
         const old = ls.find((o): o is ImageLayer => o.type === 'image' && o.name === l.name && !used.has(o.id));
         if (!old) return l;
         used.add(old.id);
-        return { ...l, id: old.id, daily: old.daily, tint: old.tint, locked: l.locked || old.locked };
+        return {
+          ...l,
+          id: old.id,
+          daily: old.daily,
+          tint: old.tint,
+          locked: l.locked || old.locked,
+        };
       });
       const withPatterns = art.flatMap((l): Layer[] => [l, ...ls.filter((o) => o.type === 'pattern' && o.clip === l.id)]);
       return [...withPatterns, ...ls.filter((l) => l.type === 'time' || l.type === 'date')];
@@ -441,8 +487,18 @@ export function AdminStudio() {
       const k = POSTER_SIZE / Math.min(canvas.width, canvas.height);
       const [w, h] = [Math.round(canvas.width * k), Math.round(canvas.height * k)];
       const name = await uploadCanvas(canvas);
-      replaceArt([imageLayer(newId('img'), 'Background', name, { locked: true, w, h, x: Math.round((POSTER_SIZE - w) / 2), y: Math.round((POSTER_SIZE - h) / 2) })]);
-      setMessage({ text: 'New background added. Drag each time into place, then publish.' });
+      replaceArt([
+        imageLayer(newId('img'), 'Background', name, {
+          locked: true,
+          w,
+          h,
+          x: Math.round((POSTER_SIZE - w) / 2),
+          y: Math.round((POSTER_SIZE - h) / 2),
+        }),
+      ]);
+      setMessage({
+        text: 'New background added. Drag each time into place, then publish.',
+      });
     });
 
   const addPictures = (files: File[]) =>
@@ -471,31 +527,54 @@ export function AdminStudio() {
   const openPsd = (file: File) =>
     work('Opening the PSD…', async () => {
       const { readPsdLayers } = await import('@/lib/psd-import');
-      const { finished, layers } = await readPsdLayers(file);
-      if (!layers.length) throw new Error('That PSD has no picture layers.');
-      if (layers.length > 40) throw new Error(`That PSD has ${layers.length} layers. Merge some so there are 40 or fewer.`);
-      const add: ImageLayer[] = [];
-      for (const [i, l] of layers.entries()) {
-        setBusy(`Adding layer ${i + 1} of ${layers.length}…`);
-        const name = await uploadCanvas(l.canvas);
-        const { x, y, w, h, opacity, visible, blend } = l;
-        const covers = x <= 1 && y <= 1 && x + w >= 1079 && y + h >= 1079;
-        add.push(imageLayer(newId('img'), l.name.slice(0, 60), name, { x, y, w, h, opacity, visible, blend, locked: finished || covers }));
-      }
-      replaceArt(add);
-      setMessage({
-        text: finished
-          ? 'Design added with all its effects. Click the palette on each layer that should change colour daily.'
-          : `${add.length} layers added. Click the palette on each one that should change colour daily.`,
-      });
+      await addDesign(await readPsdLayers(file));
     });
+  const useDesign = (design: PsdDesign) => work('Adding your design…', () => addDesign(design));
+  /** Uploads each layer of a design and puts them in place of the current pictures. */
+  const addDesign = async ({ finished, layers }: PsdDesign) => {
+    if (!layers.length) throw new Error('That design has no picture layers.');
+    if (layers.length > 40) throw new Error(`That design has ${layers.length} layers. Merge some so there are 40 or fewer.`);
+    const add: ImageLayer[] = [];
+    for (const [i, l] of layers.entries()) {
+      setBusy(`Adding layer ${i + 1} of ${layers.length}…`);
+      const name = await uploadCanvas(l.canvas);
+      const { x, y, w, h, opacity, visible, blend } = l;
+      const covers = x <= 1 && y <= 1 && x + w >= 1079 && y + h >= 1079;
+      add.push(
+        imageLayer(newId('img'), l.name.slice(0, 60), name, {
+          x,
+          y,
+          w,
+          h,
+          opacity,
+          visible,
+          blend,
+          locked: finished || covers,
+        }),
+      );
+    }
+    replaceArt(add);
+    setMessage({
+      text: finished
+        ? 'Design added with all its effects. Click the palette on each layer that should change colour daily.'
+        : `${add.length} layers added. Click the palette on each one that should change colour daily.`,
+    });
+  };
 
   const saveCut = (part: Blob) =>
     work('Saving…', async () => {
       const source = draft.layers.find((l) => l.id === cutting);
       if (source?.type !== 'image') return;
       const { name } = await upload(part, 'image/png');
-      const layer: ImageLayer = { ...source, id: newId('img'), name: `Part of ${source.name}`.slice(0, 60), file: name, daily: true, tint: 0.4, locked: true };
+      const layer: ImageLayer = {
+        ...source,
+        id: newId('img'),
+        name: `Part of ${source.name}`.slice(0, 60),
+        file: name,
+        daily: true,
+        tint: 0.4,
+        locked: true,
+      };
       setLayers((ls) => ls.flatMap((l) => (l.id === source.id ? [l, layer] : [l])));
       setSelected([layer.id]);
       setPreviewTheme(enabled.find((t) => t.hue !== null)?.id ?? null);
@@ -508,7 +587,10 @@ export function AdminStudio() {
     work('Uploading…', async () => {
       const { name } = await upload(file, 'application/octet-stream');
       if (!/\.(woff2?|ttf|otf)$/.test(name)) throw new Error('That is not a font file.');
-      setLayer(types.map((l) => l.id), { font: name });
+      setLayer(
+        types.map((l) => l.id),
+        { font: name },
+      );
     });
 
   const uploadTimes = (file: File) =>
@@ -527,7 +609,11 @@ export function AdminStudio() {
 
   const publish = () =>
     work('Publishing…', async () => {
-      const res = await fetch('/api/admin/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+      const res = await fetch('/api/admin/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft),
+      });
       if (res.status === 401) throw new Error('You were signed out. Reload the page and sign in again. Your changes are kept.');
       if (!res.ok) throw new Error(await readError(res));
       const body = (await res.json()) as { config: unknown; previous: unknown };
@@ -540,7 +626,7 @@ export function AdminStudio() {
 
   useEffect(() => {
     if (editor) return;
-    Promise.all([loadWork('photocraft'), loadWork('photocraft-before')]).then(([last, before]) => setKept({ last, before }));
+    Promise.all([loadWork('editor'), loadWork('editor-before')]).then(([last, before]) => setKept({ last, before }));
   }, [editor]);
   const source = from && (from === 'poster' || from === 'blank' || kept[from]) ? from : kept.last ? 'last' : 'poster';
   const openEditor = () =>
@@ -552,8 +638,13 @@ export function AdminStudio() {
         start = work;
       } else {
         if (!assets || !options) throw new Error('Wait for the poster preview to appear, then try again.');
-        const { posterToPsd } = await import('@/lib/psd-export');
-        start = { name: 'poster.psd', file: await posterToPsd(assets, options, source === 'blank'), at: Date.now() };
+        const { posterToMiniPaint } = await import('@/lib/minipaint-bridge');
+        const json = await posterToMiniPaint(assets, options, source === 'blank');
+        start = {
+          name: 'design.json',
+          file: new Blob([json], { type: 'application/json' }),
+          at: Date.now(),
+        };
       }
       if (source !== 'last') await setAside();
       setFrom(null);
@@ -578,7 +669,12 @@ export function AdminStudio() {
     if (alignTo === 'each' && list.length > 1) {
       const x = Math.min(...list.map(([, b]) => b.x));
       const y = Math.min(...list.map(([, b]) => b.y));
-      area = { x, y, w: Math.max(...list.map(([, b]) => b.x + b.w)) - x, h: Math.max(...list.map(([, b]) => b.y + b.h)) - y };
+      area = {
+        x,
+        y,
+        w: Math.max(...list.map(([, b]) => b.x + b.w)) - x,
+        h: Math.max(...list.map(([, b]) => b.y + b.h)) - y,
+      };
     }
     const shift = new Map(
       list.map(([l, b]) => [
@@ -589,7 +685,12 @@ export function AdminStudio() {
         },
       ]),
     );
-    setLayers((ls) => ls.map((l) => { const s = shift.get(l.id); return s ? moved(l, s.dx, s.dy) : l; }));
+    setLayers((ls) =>
+      ls.map((l) => {
+        const s = shift.get(l.id);
+        return s ? moved(l, s.dx, s.dy) : l;
+      }),
+    );
   };
   const distribute = (axis: 'x' | 'y') => {
     const size = axis === 'x' ? 'w' : 'h';
@@ -603,7 +704,12 @@ export function AdminStudio() {
     const first = mid(list[0][1]);
     const step = (mid(list[list.length - 1][1]) - first) / (list.length - 1);
     const shift = new Map(list.map(([l, b], i) => [l.id, first + step * i - mid(b)]));
-    setLayers((ls) => ls.map((l) => { const s = shift.get(l.id); return s === undefined ? l : axis === 'x' ? moved(l, s, 0) : moved(l, 0, s); }));
+    setLayers((ls) =>
+      ls.map((l) => {
+        const s = shift.get(l.id);
+        return s === undefined ? l : axis === 'x' ? moved(l, s, 0) : moved(l, 0, s);
+      }),
+    );
   };
 
   const reorder = (id: string, to: number) =>
@@ -615,20 +721,45 @@ export function AdminStudio() {
       return next;
     });
   const duplicate = (l: Layer) => {
-    const copy = { ...moved(l, 30, 30), id: newId(l.type), name: `${l.name} copy`.slice(0, 60) } as Layer;
+    const copy = {
+      ...moved(l, 30, 30),
+      id: newId(l.type),
+      name: `${l.name} copy`.slice(0, 60),
+    } as Layer;
     setLayers((ls) => ls.flatMap((o) => (o.id === l.id ? [o, copy] : [o])));
     setSelected([copy.id]);
   };
   const addText = () => {
-    const l = typeLayer('text', newId('text'), 'Text', { text: 'New text', y: 300, shadow: 0 });
+    const l = typeLayer('text', newId('text'), 'Text', {
+      text: 'New text',
+      y: 300,
+      shadow: 0,
+    });
     setLayers((ls) => [...ls, l]);
     setSelected([l.id]);
   };
   const setTheme = (id: string, change: Partial<ThemeConfig>) =>
-    patch({ themes: draft.themes.map((t) => (t.id === id ? { ...t, ...change } : t)) }, `theme-${id}`);
+    patch(
+      {
+        themes: draft.themes.map((t) => (t.id === id ? { ...t, ...change } : t)),
+      },
+      `theme-${id}`,
+    );
   const addTheme = () => {
     const id = newId('custom').slice(0, 30);
-    patch({ themes: [...draft.themes, { id, name: 'New colour', hue: 30, saturation: 0.9, swatch: hslToHex(30, 0.7, 0.5), enabled: true }] });
+    patch({
+      themes: [
+        ...draft.themes,
+        {
+          id,
+          name: 'New colour',
+          hue: 30,
+          saturation: 0.9,
+          swatch: hslToHex(30, 0.7, 0.5),
+          enabled: true,
+        },
+      ],
+    });
     setPreviewTheme(id);
   };
   const downloadCsv = () => {
@@ -679,7 +810,10 @@ export function AdminStudio() {
           Publish
         </button>
       </div>
-      <p role="status" className={`mt-3 min-h-5 text-sm ${message?.bad || (!message && !busy && unplaced.length) ? 'text-red-500' : 'text-fd-muted-foreground'}`}>
+      <p
+        role="status"
+        className={`mt-3 min-h-5 text-sm ${message?.bad || (!message && !busy && unplaced.length) ? 'text-red-500' : 'text-fd-muted-foreground'}`}
+      >
         {busy ??
           message?.text ??
           (!hasStore
@@ -762,10 +896,24 @@ export function AdminStudio() {
                             <Icon className="h-4 w-4" />
                           </button>
                         ))}
-                        <button type="button" className={iconButton} aria-label="Space evenly across" title="Space evenly across" disabled={chosen.length < 3} onClick={() => distribute('x')}>
+                        <button
+                          type="button"
+                          className={iconButton}
+                          aria-label="Space evenly across"
+                          title="Space evenly across"
+                          disabled={chosen.length < 3}
+                          onClick={() => distribute('x')}
+                        >
                           <AlignHorizontalSpaceAround className="h-4 w-4" />
                         </button>
-                        <button type="button" className={iconButton} aria-label="Space evenly down" title="Space evenly down" disabled={chosen.length < 3} onClick={() => distribute('y')}>
+                        <button
+                          type="button"
+                          className={iconButton}
+                          aria-label="Space evenly down"
+                          title="Space evenly down"
+                          disabled={chosen.length < 3}
+                          onClick={() => distribute('y')}
+                        >
                           <AlignVerticalSpaceAround className="h-4 w-4" />
                         </button>
                       </div>
@@ -800,11 +948,26 @@ export function AdminStudio() {
                   {one?.type === 'image' && (
                     <>
                       {one.daily && (
-                        <Slider label="Extra colour for pale or grey parts" min={0} max={1} step={0.05} value={one.tint} onChange={(v) => setLayer([one.id], { tint: v }, 'tint')} />
+                        <Slider
+                          label="Extra colour for pale or grey parts"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={one.tint}
+                          onChange={(v) => setLayer([one.id], { tint: v }, 'tint')}
+                        />
                       )}
                       <label className="flex items-center gap-3 text-sm text-fd-muted-foreground">
                         Blending
-                        <select value={one.blend} onChange={(e) => setLayer([one.id], { blend: e.target.value as Blend })} className={`${field} bg-fd-background text-fd-foreground`}>
+                        <select
+                          value={one.blend}
+                          onChange={(e) =>
+                            setLayer([one.id], {
+                              blend: e.target.value as Blend,
+                            })
+                          }
+                          className={`${field} bg-fd-background text-fd-foreground`}
+                        >
                           {BLENDS.map((b) => (
                             <option key={b} value={b}>
                               {b === 'source-over' ? 'Normal' : b === 'lighter' ? 'Add' : b.charAt(0).toUpperCase() + b.slice(1).replace('-', ' ')}
@@ -824,7 +987,12 @@ export function AdminStudio() {
                             if (!img) return;
                             const k = POSTER_SIZE / Math.min(img.naturalWidth, img.naturalHeight);
                             const [w, h] = [img.naturalWidth * k, img.naturalHeight * k];
-                            setLayer([one.id], { w, h, x: (POSTER_SIZE - w) / 2, y: (POSTER_SIZE - h) / 2 });
+                            setLayer([one.id], {
+                              w,
+                              h,
+                              x: (POSTER_SIZE - w) / 2,
+                              y: (POSTER_SIZE - h) / 2,
+                            });
                           }}
                         >
                           Fill the poster
@@ -837,7 +1005,15 @@ export function AdminStudio() {
                     <>
                       <label className="flex items-center gap-3 text-sm text-fd-muted-foreground">
                         Show inside
-                        <select value={one.clip ?? ''} onChange={(e) => setLayer([one.id], { clip: e.target.value || null } as Partial<Layer>)} className={`${field} bg-fd-background text-fd-foreground`}>
+                        <select
+                          value={one.clip ?? ''}
+                          onChange={(e) =>
+                            setLayer([one.id], {
+                              clip: e.target.value || null,
+                            } as Partial<Layer>)
+                          }
+                          className={`${field} bg-fd-background text-fd-foreground`}
+                        >
                           <option value="">The whole poster</option>
                           {draft.layers
                             .filter((l) => l.type === 'image')
@@ -855,7 +1031,22 @@ export function AdminStudio() {
                   {allTypes && (
                     <>
                       {one?.type === 'text' && (
-                        <input aria-label="Text" value={one.text} maxLength={120} onChange={(e) => setLayer([one.id], { text: e.target.value, name: e.target.value.slice(0, 40) || 'Text' }, 'text')} className={field} />
+                        <input
+                          aria-label="Text"
+                          value={one.text}
+                          maxLength={120}
+                          onChange={(e) =>
+                            setLayer(
+                              [one.id],
+                              {
+                                text: e.target.value,
+                                name: e.target.value.slice(0, 40) || 'Text',
+                              },
+                              'text',
+                            )
+                          }
+                          className={field}
+                        />
                       )}
                       <Slider label="Size" min={10} max={300} step={1} value={types[0].size} onChange={(v) => setLayer(ids, { size: v }, 'size')} />
                       <div className="flex items-center gap-2">
@@ -867,14 +1058,21 @@ export function AdminStudio() {
                           onChange={(e) => setLayer(ids, { color: e.target.value }, 'color')}
                           className={swatch}
                         />
-                        <select aria-label="Font" value={same('font') ?? ''} onChange={(e) => setLayer(ids, { font: e.target.value })} className={`${field} bg-fd-background`}>
+                        <select
+                          aria-label="Font"
+                          value={same('font') ?? ''}
+                          onChange={(e) => setLayer(ids, { font: e.target.value })}
+                          className={`${field} bg-fd-background`}
+                        >
                           {same('font') === undefined && <option value="">Different fonts</option>}
                           {POSTER_FONTS.map((f) => (
                             <option key={f.id} value={f.id}>
                               {f.name}
                             </option>
                           ))}
-                          {types.some((l) => !POSTER_FONTS.some((f) => f.id === l.font)) && same('font') !== undefined && <option value={same('font')}>Your font</option>}
+                          {types.some((l) => !POSTER_FONTS.some((f) => f.id === l.font)) && same('font') !== undefined && (
+                            <option value={same('font')}>Your font</option>
+                          )}
                         </select>
                         <FileButton label="Upload font" accept=".woff2,.woff,.ttf,.otf" disabled={!!busy || !hasStore} onFiles={([f]) => uploadFont(f)} />
                       </div>
@@ -889,13 +1087,26 @@ export function AdminStudio() {
                               ] as const
                             ).map(([id, label]) => (
                               <label key={id} className="flex items-center gap-2">
-                                <input type="radio" name="format" className="accent-emerald-500" checked={same('format') === id} onChange={() => setLayer(ids, { format: id })} />
+                                <input
+                                  type="radio"
+                                  name="format"
+                                  className="accent-emerald-500"
+                                  checked={same('format') === id}
+                                  onChange={() => setLayer(ids, { format: id })}
+                                />
                                 {label}
                               </label>
                             ))}
                           </div>
                           {same('format') === 'stacked' ? (
-                            <Slider label="Gap between hour and minutes" min={10} max={300} step={1} value={types[0].gap} onChange={(v) => setLayer(ids, { gap: v }, 'gap')} />
+                            <Slider
+                              label="Gap between hour and minutes"
+                              min={10}
+                              max={300}
+                              step={1}
+                              value={types[0].gap}
+                              onChange={(v) => setLayer(ids, { gap: v }, 'gap')}
+                            />
                           ) : (
                             <Check label="Add am and pm" checked={types.every((l) => l.ampm)} onChange={(v) => setLayer(ids, { ampm: v })} />
                           )}
@@ -908,7 +1119,11 @@ export function AdminStudio() {
 
               <Section title="Layers" hint="Top of the list is in front. The palette icon makes a layer change colour daily.">
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={button} onClick={() => setSelected(draft.layers.filter((l) => l.type === 'time' && l.visible).map((l) => l.id))}>
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={() => setSelected(draft.layers.filter((l) => l.type === 'time' && l.visible).map((l) => l.id))}
+                  >
                     Select all times
                   </button>
                   <FileButton label="Add picture" accept="image/png,image/jpeg,image/webp" multiple disabled={!!busy || !hasStore} onFiles={addPictures} />
@@ -945,7 +1160,13 @@ export function AdminStudio() {
                         onDragEnd={() => (dragRow.current = null)}
                         className={`group flex items-center gap-1 rounded-md border px-1 py-0.5 ${active ? 'border-sky-500 bg-fd-accent' : 'border-transparent hover:bg-fd-accent/50'}`}
                       >
-                        <button type="button" aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} title={l.visible ? 'Hide' : 'Show'} className="p-1.5" onClick={() => setLayer([l.id], { visible: !l.visible })}>
+                        <button
+                          type="button"
+                          aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`}
+                          title={l.visible ? 'Hide' : 'Show'}
+                          className="p-1.5"
+                          onClick={() => setLayer([l.id], { visible: !l.visible })}
+                        >
                           {l.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 opacity-40" />}
                         </button>
                         <button
@@ -977,18 +1198,45 @@ export function AdminStudio() {
                         >
                           {l.locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
                         </button>
-                        <button type="button" aria-label={`Bring ${l.name} forward`} title="Forward" className="p-1 opacity-50 hover:opacity-100 disabled:opacity-10" disabled={index === draft.layers.length - 1} onClick={() => reorder(l.id, index + 1)}>
+                        <button
+                          type="button"
+                          aria-label={`Bring ${l.name} forward`}
+                          title="Forward"
+                          className="p-1 opacity-50 hover:opacity-100 disabled:opacity-10"
+                          disabled={index === draft.layers.length - 1}
+                          onClick={() => reorder(l.id, index + 1)}
+                        >
                           <ChevronUp className="h-4 w-4" />
                         </button>
-                        <button type="button" aria-label={`Send ${l.name} back`} title="Back" className="p-1 opacity-50 hover:opacity-100 disabled:opacity-10" disabled={index === 0} onClick={() => reorder(l.id, index - 1)}>
+                        <button
+                          type="button"
+                          aria-label={`Send ${l.name} back`}
+                          title="Back"
+                          className="p-1 opacity-50 hover:opacity-100 disabled:opacity-10"
+                          disabled={index === 0}
+                          onClick={() => reorder(l.id, index - 1)}
+                        >
                           <ChevronDown className="h-4 w-4" />
                         </button>
                         {l.type !== 'time' && (
                           <>
-                            <button type="button" aria-label={`Copy ${l.name}`} title="Copy" className="p-1 opacity-50 hover:opacity-100" onClick={() => duplicate(l)}>
+                            <button
+                              type="button"
+                              aria-label={`Copy ${l.name}`}
+                              title="Copy"
+                              className="p-1 opacity-50 hover:opacity-100"
+                              onClick={() => duplicate(l)}
+                            >
                               <Copy className="h-4 w-4" />
                             </button>
-                            <button type="button" aria-label={`Delete ${l.name}`} title={l.locked ? 'Unlock it first' : 'Delete'} className="p-1 opacity-50 hover:opacity-100 disabled:opacity-10" disabled={l.locked} onClick={() => removeLayers([l.id])}>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${l.name}`}
+                              title={l.locked ? 'Unlock it first' : 'Delete'}
+                              className="p-1 opacity-50 hover:opacity-100 disabled:opacity-10"
+                              disabled={l.locked}
+                              onClick={() => removeLayers([l.id])}
+                            >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </>
@@ -999,7 +1247,7 @@ export function AdminStudio() {
                 </ul>
               </Section>
 
-              <Section title="Photocraft" hint="A full picture editor, for use on a computer. Effects such as shadows and glows come back with your design.">
+              <Section title="Image editor" hint="Edit the pictures, add text and effects. Effects such as shadows come back with your design.">
                 <div className="space-y-2 text-sm">
                   {(
                     [
@@ -1012,24 +1260,34 @@ export function AdminStudio() {
                     .filter(([, , available]) => available)
                     .map(([id, label, work]) => (
                       <label key={id} className="flex items-center gap-2">
-                        <input type="radio" name="photocraft-from" className="accent-emerald-500" checked={source === id} onChange={() => setFrom(id)} />
+                        <input type="radio" name="editor-from" className="accent-emerald-500" checked={source === id} onChange={() => setFrom(id)} />
                         {label}
                         {typeof work === 'object' && (
                           <span className="text-fd-muted-foreground">
-                            {new Date(work.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            {new Date(work.at).toLocaleString([], {
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
                           </span>
                         )}
                       </label>
                     ))}
                 </div>
                 <button type="button" className={button} disabled={!!busy || !hasStore || waiting} onClick={openEditor}>
-                  Open Photocraft
+                  Open the editor
                 </button>
               </Section>
 
               <Section title="Start a new design" hint="This replaces the pictures and text. Your prayer times stay, ready to drag into place.">
                 <div className="flex flex-wrap gap-2">
-                  <FileButton label="Upload new background" accept="image/png,image/jpeg,image/webp" disabled={!!busy || !hasStore} onFiles={([f]) => newBackground(f)} />
+                  <FileButton
+                    label="Upload new background"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={!!busy || !hasStore}
+                    onFiles={([f]) => newBackground(f)}
+                  />
                   <FileButton label="Open layered PSD" accept=".psd,.psb" disabled={!!busy || !hasStore} onFiles={([f]) => openPsd(f)} />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1038,7 +1296,9 @@ export function AdminStudio() {
                     className={button}
                     onClick={() => {
                       setSelected([]);
-                      patch({ layers: DEFAULT_CONFIG.layers.map((l) => ({ ...l })) });
+                      patch({
+                        layers: DEFAULT_CONFIG.layers.map((l) => ({ ...l })),
+                      });
                     }}
                   >
                     Use original design
@@ -1051,7 +1311,9 @@ export function AdminStudio() {
                       if (!previous) return;
                       setSelected([]);
                       edit(() => previous);
-                      setMessage({ text: 'This is the version before your last publish. Publish to bring it back.' });
+                      setMessage({
+                        text: 'This is the version before your last publish. Publish to bring it back.',
+                      });
                     }}
                   >
                     Load previous version
@@ -1098,13 +1360,22 @@ export function AdminStudio() {
                           aria-label={`${t.name} colour`}
                           value={t.swatch}
                           onChange={(e) => {
-                            setTheme(t.id, { swatch: e.target.value, ...hexToTheme(e.target.value) });
+                            setTheme(t.id, {
+                              swatch: e.target.value,
+                              ...hexToTheme(e.target.value),
+                            });
                             setPreviewTheme(t.id);
                           }}
                           className="h-8 w-10 shrink-0 cursor-pointer rounded border border-fd-border bg-transparent"
                         />
                       )}
-                      <input aria-label="Colour name" value={t.name} maxLength={30} onChange={(e) => setTheme(t.id, { name: e.target.value })} className={field} />
+                      <input
+                        aria-label="Colour name"
+                        value={t.name}
+                        maxLength={30}
+                        onChange={(e) => setTheme(t.id, { name: e.target.value })}
+                        className={field}
+                      />
                       <button type="button" className={`${button} px-2 py-1.5`} onClick={() => setPreviewTheme(t.id)}>
                         Show
                       </button>
@@ -1113,7 +1384,11 @@ export function AdminStudio() {
                         aria-label={`Delete ${t.name}`}
                         className={`${button} px-2 py-2`}
                         disabled={t.enabled && enabled.length === 1}
-                        onClick={() => patch({ themes: draft.themes.filter((o) => o.id !== t.id) })}
+                        onClick={() =>
+                          patch({
+                            themes: draft.themes.filter((o) => o.id !== t.id),
+                          })
+                        }
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1147,9 +1422,17 @@ export function AdminStudio() {
 
           {tab === 'times' && (
             <>
-              <Section title="Add a new year" hint="Upload a CSV file with these columns: date, fajr, sunrise, dhuhr, asr, maghrib, isha. Write dates as 2027-01-31.">
+              <Section
+                title="Add a new year"
+                hint="Upload a CSV file with these columns: date, fajr, sunrise, dhuhr, asr, maghrib, isha. Write dates as 2027-01-31."
+              >
                 <div className="flex flex-wrap gap-2">
-                  <FileButton label="Upload timetable (CSV)" accept=".csv,.txt,text/csv,text/plain" disabled={!!busy || !hasStore} onFiles={([f]) => uploadTimes(f)} />
+                  <FileButton
+                    label="Upload timetable (CSV)"
+                    accept=".csv,.txt,text/csv,text/plain"
+                    disabled={!!busy || !hasStore}
+                    onFiles={([f]) => uploadTimes(f)}
+                  />
                   <button type="button" className={button} disabled={!year || !Object.keys(year.times).length} onClick={downloadCsv}>
                     Download {date.slice(0, 4)} as an example
                   </button>
@@ -1181,7 +1464,15 @@ export function AdminStudio() {
                       .map((y) => (
                         <li key={y} className="flex items-center justify-between text-sm">
                           {y}
-                          <button type="button" className={button} onClick={() => patch({ times: Object.fromEntries(Object.entries(draft.times).filter(([k]) => k !== y)) })}>
+                          <button
+                            type="button"
+                            className={button}
+                            onClick={() =>
+                              patch({
+                                times: Object.fromEntries(Object.entries(draft.times).filter(([k]) => k !== y)),
+                              })
+                            }
+                          >
                             Remove
                           </button>
                         </li>
@@ -1195,12 +1486,12 @@ export function AdminStudio() {
       </div>
 
       {editor && (
-        <Photocraft
+        <MiniPaint
           start={editor.start}
           onClose={closeEditor}
-          onSend={(file) => {
+          onSend={(design) => {
             setEditor(null);
-            openPsd(file);
+            useDesign(design);
           }}
         />
       )}

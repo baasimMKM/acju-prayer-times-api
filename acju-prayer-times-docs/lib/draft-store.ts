@@ -1,4 +1,4 @@
-/** Keeps the Photocraft autosave in this browser. Files are too big for localStorage. */
+/** Keeps the editor's autosave in this browser. Designs are too big for localStorage. */
 const DB = 'poster-admin';
 const STORE = 'files';
 
@@ -29,11 +29,11 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
   });
 }
 
-export const saveWork = (work: SavedWork) => run('readwrite', (s) => s.put(work, 'photocraft')).then(() => undefined);
-export type Slot = 'photocraft' | 'photocraft-before';
-export const loadWork = (slot: Slot = 'photocraft') => run<SavedWork | undefined>('readonly', (s) => s.get(slot)).catch(() => undefined);
+export const saveWork = (work: SavedWork) => run('readwrite', (s) => s.put(work, 'editor')).then(() => undefined);
+export type Slot = 'editor' | 'editor-before';
+export const loadWork = (slot: Slot = 'editor') => run<SavedWork | undefined>('readonly', (s) => s.get(slot)).catch(() => undefined);
 /** Puts the last design aside, so starting another one does not replace it. */
 export async function setAside() {
   const last = await loadWork();
-  if (last) await run('readwrite', (s) => s.put(last, 'photocraft-before')).catch(() => undefined);
+  if (last) await run('readwrite', (s) => s.put(last, 'editor-before')).catch(() => undefined);
 }

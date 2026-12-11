@@ -1,3 +1,0 @@
-photocraft-parts 1
-photocraft-web-16e28d324818f899.part-aa
-photocraft-web-16e28d324818f899.part-ab
